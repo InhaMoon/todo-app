@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { formatDate, logicalToday } from '../lib/dates'
-import { isSequential, periodKeyOf, periodPatch, taskPeriod } from '../lib/tree'
+import { periodKeyOf, periodPatch, taskPeriod } from '../lib/tree'
 import {
   apiCheckIn,
   apiInsertTask,
@@ -273,21 +273,18 @@ export function useAppData(userId: string) {
       })
     }
 
-    const applyOrder = (list: Task[], sequential: boolean) => {
-      list.forEach((k, i) => {
-        const patch: TaskPatch = { sort_order: i, after_id: sequential && i > 0 ? list[i - 1].id : null }
-        patchLocal(k.id, patch)
-        enqueue(k.id, () => apiUpdateTask(k.id, patch))
-      })
-    }
     const moveKid = (kids: Task[], i: number, dir: -1 | 1) => {
       const j = i + dir
       if (j < 0 || j >= kids.length) return
       const next = kids.slice()
       ;[next[i], next[j]] = [next[j], next[i]]
-      applyOrder(next, isSequential(kids))
+      next.forEach((k, p) => {
+        const linked = p > 0 && k.after_id === next[p - 1].id
+        const patch: TaskPatch = { sort_order: p, after_id: linked ? next[p - 1].id : null }
+        patchLocal(k.id, patch)
+        enqueue(k.id, () => apiUpdateTask(k.id, patch))
+      })
     }
-    const setSequential = (kids: Task[], on: boolean) => applyOrder(kids, on)
 
     /** 이월 횟수 증가 없이 기간/날짜만 변경 (시트에서 직접 수정할 때) */
     const setPeriod = (task: Task, key: string | null) => {
@@ -337,7 +334,6 @@ export function useAppData(userId: string) {
       setAfter,
       setSort,
       moveKid,
-      setSequential,
       moveTask,
       setPeriod,
       moveMany,

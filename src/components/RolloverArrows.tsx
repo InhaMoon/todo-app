@@ -57,7 +57,7 @@ export default function RolloverArrows({
           key: l.key,
           x1,
           y1,
-          d: `M${x1.toFixed(1)} ${y1.toFixed(1)} C${(x1 + dx).toFixed(1)} ${y1.toFixed(1)}, ${(x2 - dx).toFixed(1)} ${y2.toFixed(1)}, ${(x2 - (fwd ? 2 : -2)).toFixed(1)} ${y2.toFixed(1)}`,
+          d: `M${x1.toFixed(1)} ${y1.toFixed(1)} C${(x1 + dx).toFixed(1)} ${y1.toFixed(1)}, ${(x2 - dx * 0.6).toFixed(1)} ${(y2 - (y2 - y1) * 0.45).toFixed(1)}, ${(x2 - (fwd ? 1 : -1)).toFixed(1)} ${y2.toFixed(1)}`,
         })
       }
       const sig = JSON.stringify(out)
@@ -91,14 +91,14 @@ export default function RolloverArrows({
   return (
     <svg className="pointer-events-none absolute inset-0 z-10 h-full w-full">
       <defs>
-        <marker id="ro-arrow" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto">
-          <path d="M0 0L9 4.5L0 9z" fill="var(--color-warn)" />
+        <marker id="ro-arrow" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto">
+          <path d="M0 1L10 6L0 11z" fill="var(--color-warn)" />
         </marker>
       </defs>
       {paths.map((p) => (
         <g key={p.key}>
           <circle cx={p.x1} cy={p.y1} r="3.5" fill="var(--color-warn)" />
-          <path d={p.d} fill="none" stroke="var(--color-warn)" strokeWidth="2.5" strokeLinecap="round" markerEnd="url(#ro-arrow)" />
+          <path d={p.d} fill="none" stroke="var(--color-warn)" strokeWidth="2" strokeLinecap="round" markerEnd="url(#ro-arrow)" />
         </g>
       ))}
     </svg>

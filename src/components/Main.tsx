@@ -37,19 +37,13 @@ export default function Main({ userId, email }: { userId: string; email: string 
 
   return (
     <div className="flex h-dvh w-full flex-col bg-paper text-ink">
-      <header className="order-[-2] flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-2">
-        <div className="flex items-center gap-4">
-          <span className="text-lg font-bold">Todo</span>
-
+      <header className="order-[-2] grid grid-cols-[1fr_auto_1fr] items-center gap-2 border-b border-line px-3 py-2">
+        <div className="flex justify-start">
+          <StreakCard checkinDates={d.checkinDates} today={d.today} done={todayDone} total={todayList.length} />
         </div>
-        <div className="flex items-center gap-3">
-          <StreakCard
-            checkinDates={d.checkinDates}
-            today={d.today}
-            done={todayDone}
-            total={todayList.length}
-          />
-          <button onClick={() => setShowSettings((v) => !v)} className="text-sm text-sub hover:text-ink">
+        <span className="text-lg font-bold">Todo</span>
+        <div className="flex justify-end">
+          <button onClick={() => setShowSettings(true)} className="rounded-lg px-2 py-1.5 text-sm text-sub hover:bg-card hover:text-ink">
             설정
           </button>
         </div>
@@ -74,25 +68,36 @@ export default function Main({ userId, email }: { userId: string; email: string 
       )}
 
       {showSettings && (
-        <div className="space-y-3 border-b border-line bg-card px-4 py-3 text-sm">
-          <div className="text-sub">{email}</div>
-          <label className="flex items-center gap-2">
-            하루 시작 시각
-            <select
-              value={d.dayStartHour}
-              onChange={(e) => d.actions.saveDayStart(Number(e.target.value))}
-              className="rounded border border-line bg-paper px-2 py-1"
-            >
-              {Array.from({ length: 24 }, (_, h) => (
-                <option key={h} value={h}>
-                  {String(h).padStart(2, '0')}:00
-                </option>
-              ))}
-            </select>
-          </label>
-          <button onClick={() => void supabase.auth.signOut()} className="text-danger">
-            로그아웃
-          </button>
+        <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/40 p-4" onClick={() => setShowSettings(false)}>
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm space-y-4 rounded-2xl bg-card p-5 text-sm shadow-xl"
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-bold">설정</h2>
+              <button onClick={() => setShowSettings(false)} className="rounded-lg px-2 py-1 text-sub hover:bg-paper">
+                닫기
+              </button>
+            </div>
+            <div className="text-sub">{email}</div>
+            <label className="flex items-center justify-between gap-2">
+              하루 시작 시각
+              <select
+                value={d.dayStartHour}
+                onChange={(e) => d.actions.saveDayStart(Number(e.target.value))}
+                className="rounded border border-line bg-paper px-2 py-1.5"
+              >
+                {Array.from({ length: 24 }, (_, h) => (
+                  <option key={h} value={h}>
+                    {String(h).padStart(2, '0')}:00
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button onClick={() => void supabase.auth.signOut()} className="text-danger">
+              로그아웃
+            </button>
+          </div>
         </div>
       )}
 

@@ -8,7 +8,7 @@ interface Props {
   task: Task
   today: string
   actions: Actions
-  crumb: string | null
+  nested?: boolean
   onOpen: (t: Task) => void
 }
 
@@ -37,7 +37,7 @@ function IconBtn({
   )
 }
 
-function TaskItem({ task, today, actions, crumb, onOpen }: Props) {
+function TaskItem({ task, today, actions, nested, onOpen }: Props) {
   const isDone = task.status === 'done'
   const isDropped = task.status === 'dropped'
   const date = task.scheduled_date
@@ -64,7 +64,11 @@ function TaskItem({ task, today, actions, crumb, onOpen }: Props) {
         e.dataTransfer.setData('text/plain', task.id)
         e.dataTransfer.effectAllowed = 'move'
       }}
-      className="rounded-xl border border-line bg-card p-2.5 transition-colors hover:border-accent/40"
+      className={`relative rounded-xl border border-line bg-card p-2.5 transition-colors hover:border-accent/40 ${
+        nested
+          ? "ml-5 before:absolute before:-left-3 before:-top-2 before:bottom-1/2 before:w-3 before:rounded-bl-lg before:border-b-2 before:border-l-2 before:border-accent/30"
+          : ""
+      }`}
     >
       <div className="flex items-start gap-2.5">
         <button
@@ -78,7 +82,6 @@ function TaskItem({ task, today, actions, crumb, onOpen }: Props) {
         </button>
 
         <button onClick={() => onOpen(task)} className="min-w-0 flex-1 text-left">
-          {crumb && <span className="mb-0.5 block truncate text-[11px] text-sub">{crumb}</span>}
           <span className={`block break-words text-[15px] leading-snug ${isDone ? 'text-sub line-through' : ''}`}>
             {task.title}
           </span>

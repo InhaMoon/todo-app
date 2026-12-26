@@ -1,9 +1,8 @@
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import type { Actions } from '../hooks/useAppData'
 import { addDays, monthStart, weekStart, yearStart } from '../lib/dates'
 import {
   DEFAULT_STAGES,
-  isSequential,
   periodBadge,
   shiftKey,
   taskPeriod,
@@ -12,6 +11,7 @@ import {
 } from '../lib/tree'
 import type { Scale, Task } from '../lib/types'
 import AddChild from './AddChild'
+import LinkConnector from './LinkConnector'
 import { IconArrowRight, IconCheck, IconChevronDown, IconPlus } from './Icons'
 
 const NO_KIDS: Task[] = []
@@ -26,10 +26,9 @@ interface Ctx {
   toggle: (id: string) => void
 }
 
-function NodeRow({ node, ctx, step, blocked }: { node: Task; ctx: Ctx; step?: number; blocked?: boolean }) {
+function NodeRow({ node, ctx, blocked }: { node: Task; ctx: Ctx; blocked?: boolean }) {
   const { tree, stats, today, actions } = ctx
   const kids = tree.children.get(node.id) ?? NO_KIDS
-  const seq = isSequential(kids)
   const open = !ctx.collapsed.has(node.id)
   const [adding, setAdding] = useState(false)
   const s = stats.get(node.id)
@@ -55,15 +54,6 @@ function NodeRow({ node, ctx, step, blocked }: { node: Task; ctx: Ctx; step?: nu
           </button>
         ) : (
           <span className="w-1 shrink-0" />
-        )}
-        {step !== undefined && (
-          <span
-            className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
-              done ? 'bg-accent text-white' : blocked ? 'bg-line text-sub' : 'bg-accent/15 text-accent'
-            }`}
-          >
-            {step + 1}
-          </span>
         )}
         <button
           onClick={() => actions.toggleDone(node)}
@@ -114,26 +104,32 @@ function NodeRow({ node, ctx, step, blocked }: { node: Task; ctx: Ctx; step?: nu
 
       {(adding || (open && kids.length > 0)) && (
         <div className="ml-5 mt-1.5 space-y-1.5 border-l-2 border-accent/25 pl-3">
-          {open && kids.length > 0 && seq && (
-            <p className="text-[11px] font-semibold text-accent">↓ 순서대로 진행</p>
-          )}
-          {open && kids.length > 0 && (
-            <ul className="space-y-1.5">
-              {kids.map((k, i) => (
-                <NodeRow
-                  key={k.id}
-                  node={k}
-                  ctx={ctx}
-                  step={seq ? i : undefined}
-                  blocked={seq && i > 0 && kids[i - 1].status !== 'done' && k.status !== 'done'}
-                />
-              ))}
-            </ul>
-          )}
+          {open && kids.length > 0 && <SiblingList list={kids} ctx={ctx} />}
           {adding && <AddChild parent={node} tree={tree} today={today} actions={actions} autoFocus />}
         </div>
       )}
     </li>
+  )
+}
+
+function SiblingList({ list, ctx }: { list: Task[]; ctx: Ctx }) {
+  return (
+    <ul>
+      {list.map((k, i) => {
+        const prev = i > 0 ? list[i - 1] : null
+        const linked = prev !== null && k.after_id === prev.id
+        const pred = k.after_id ? ctx.tree.byId.get(k.after_id) : undefined
+        const blocked = pred !== undefined && pred.status !== 'done' && k.status !== 'done'
+        return (
+          <Fragment key={k.id}>
+            {prev && (
+              <LinkConnector linked={linked} onToggle={() => ctx.actions.setAfter(k, linked ? null : prev.id)} />
+            )}
+            <NodeRow node={k} ctx={ctx} blocked={blocked} />
+          </Fragment>
+        )
+      })}
+    </ul>
   )
 }
 
@@ -278,11 +274,7 @@ export default function PlanView({ tasks, tree, stats, today, actions, onOpen }:
             <h3 className="mb-1.5 px-1 text-xs font-semibold text-sub">
               {heading} <span className="font-normal">{list.length}</span>
             </h3>
-            <ul className="space-y-1.5">
-              {list.map((n) => (
-                <NodeRow key={n.id} node={n} ctx={ctx} />
-              ))}
-            </ul>
+            <SiblingList list={list} ctx={ctx} />
           </div>
         )
       })}

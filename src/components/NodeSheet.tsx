@@ -5,7 +5,6 @@ import {
   SCALE_LABEL,
   SCALE_RANK,
   descendants,
-  isSequential,
   periodBadge,
   periodLabel,
   shiftKey,
@@ -13,7 +12,9 @@ import {
   type Tree,
 } from '../lib/tree'
 import type { Task } from '../lib/types'
+import { Fragment } from 'react'
 import AddChild from './AddChild'
+import LinkConnector from './LinkConnector'
 import { IconCheck, IconChevronLeft, IconChevronRight, IconX } from './Icons'
 
 interface Props {
@@ -41,7 +42,6 @@ function SheetBody({ task, tasks, tree, stats, today, actions, onOpen, onClose }
   const [picking, setPicking] = useState(false)
 
   const kids = tree.children.get(task.id) ?? []
-  const seq = isSequential(kids)
   const s = stats.get(task.id)
   const parent = task.parent_id ? tree.byId.get(task.parent_id) : undefined
 
@@ -93,23 +93,32 @@ function SheetBody({ task, tasks, tree, stats, today, actions, onOpen, onClose }
         className="max-h-[90dvh] w-full max-w-md space-y-4 overflow-y-auto rounded-t-2xl bg-card p-4 shadow-xl md:rounded-2xl"
       >
         <div className="flex items-start justify-between gap-2">
-          <div className="flex min-w-0 flex-wrap items-center gap-1 text-xs text-sub">
-            {ancestors.map((a) => (
-              <span key={a.id} className="flex items-center gap-1">
-                <button onClick={() => onOpen(a)} className="max-w-[9rem] truncate rounded-full bg-paper px-2 py-1 hover:text-ink">
-                  {a.title}
-                </button>
-                <span>›</span>
-              </span>
+          <div className="min-w-0 flex-1 space-y-0.5">
+            {ancestors.map((a, i) => (
+              <button
+                key={a.id}
+                onClick={() => onOpen(a)}
+                style={{ marginLeft: i * 14 }}
+                className="flex max-w-full items-center gap-1.5 rounded-lg px-1.5 py-0.5 text-xs text-sub hover:bg-paper hover:text-ink"
+              >
+                {i > 0 && <span className="text-sub/50">└</span>}
+                <span className="truncate">{a.title}</span>
+              </button>
             ))}
-            <span className="rounded-full bg-accent/10 px-2 py-1 font-semibold text-accent">
-              {SCALE_LABEL[task.scale]} 단위
-            </span>
-            {s && s.total > 1 && (
-              <span>
-                {s.done}/{s.total} 완료
+            <div
+              style={{ marginLeft: ancestors.length * 14 }}
+              className="flex items-center gap-2 px-1.5 text-xs text-sub"
+            >
+              {ancestors.length > 0 && <span className="text-sub/50">└</span>}
+              <span className="rounded-full bg-accent/10 px-2 py-1 font-semibold text-accent">
+                {SCALE_LABEL[task.scale]} 단위
               </span>
-            )}
+              {s && s.total > 1 && (
+                <span>
+                  {s.done}/{s.total}
+                </span>
+              )}
+            </div>
           </div>
           <button onClick={onClose} aria-label="닫기" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg hover:bg-paper">
             <IconX className="h-5 w-5" />
@@ -201,68 +210,56 @@ function SheetBody({ task, tasks, tree, stats, today, actions, onOpen, onClose }
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <p className="text-xs font-semibold text-sub">세부 계획 {kids.length > 0 && kids.length}</p>
-            {kids.length >= 2 && (
-              <button
-                onClick={() => actions.setSequential(kids, !seq)}
-                className="flex items-center gap-2 text-xs text-sub"
-                aria-pressed={seq}
-              >
-                순서대로 진행
-                <span className={`relative h-5 w-9 rounded-full transition-colors ${seq ? 'bg-accent' : 'bg-line'}`}>
-                  <span
-                    className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all ${seq ? 'left-[18px]' : 'left-0.5'}`}
-                  />
-                </span>
-              </button>
-            )}
           </div>
           {kids.length > 0 && (
-            <ul className={`space-y-1 ${seq ? 'border-l-2 border-accent/30 pl-2' : ''}`}>
-              {kids.map((k, i) => (
-                <li key={k.id} className="flex items-center gap-1.5 rounded-lg bg-paper px-2 py-1.5">
-                  {seq && (
-                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent/15 text-[11px] font-bold text-accent">
-                      {i + 1}
-                    </span>
-                  )}
-                  <button
-                    onClick={() => actions.toggleDone(k)}
-                    aria-label="완료"
-                    className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${
-                      k.status === 'done' ? 'border-accent bg-accent text-white' : 'border-sub/50'
-                    }`}
-                  >
-                    {k.status === 'done' && <IconCheck className="h-3 w-3" />}
-                  </button>
-                  <button
-                    onClick={() => onOpen(k)}
-                    className={`min-w-0 flex-1 truncate text-left text-sm ${k.status === 'done' ? 'text-sub line-through' : ''}`}
-                  >
-                    {k.title}
-                  </button>
-                  <span className="shrink-0 text-[11px] text-sub">{periodBadge(k, today)}</span>
-                  {kids.length >= 2 && (
-                    <span className="flex shrink-0">
+            <ul>
+              {kids.map((k, i) => {
+                const prev = i > 0 ? kids[i - 1] : null
+                const linked = prev !== null && k.after_id === prev.id
+                return (
+                  <Fragment key={k.id}>
+                    {prev && <LinkConnector linked={linked} onToggle={() => actions.setAfter(k, linked ? null : prev.id)} />}
+                    <li className="flex items-center gap-1.5 rounded-lg bg-paper px-2 py-1.5">
                       <button
-                        onClick={() => actions.moveKid(kids, i, -1)}
-                        disabled={i === 0}
-                        aria-label="위로"
-                        className="h-7 w-6 text-sub disabled:opacity-25"
+                        onClick={() => actions.toggleDone(k)}
+                        aria-label="완료"
+                        className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${
+                          k.status === 'done' ? 'border-accent bg-accent text-white' : 'border-sub/50'
+                        }`}
                       >
-                        ▲
+                        {k.status === 'done' && <IconCheck className="h-3 w-3" />}
                       </button>
                       <button
-                        onClick={() => actions.moveKid(kids, i, 1)}
-                        disabled={i === kids.length - 1}
-                        aria-label="아래로"
-                        className="h-7 w-6 text-sub disabled:opacity-25"
+                        onClick={() => onOpen(k)}
+                        className={`min-w-0 flex-1 truncate text-left text-sm ${k.status === 'done' ? 'text-sub line-through' : ''}`}
                       >
-                        ▼
+                        {k.title}
                       </button>
-                    </span>
-                  )}
-                </li>
-              ))}
+                      <span className="shrink-0 text-[11px] text-sub">{periodBadge(k, today)}</span>
+                      {kids.length >= 2 && (
+                        <span className="flex shrink-0">
+                          <button
+                            onClick={() => actions.moveKid(kids, i, -1)}
+                            disabled={i === 0}
+                            aria-label="위로"
+                            className="h-7 w-6 text-sub disabled:opacity-25"
+                          >
+                            ▲
+                          </button>
+                          <button
+                            onClick={() => actions.moveKid(kids, i, 1)}
+                            disabled={i === kids.length - 1}
+                            aria-label="아래로"
+                            className="h-7 w-6 text-sub disabled:opacity-25"
+                          >
+                            ▼
+                          </button>
+                        </span>
+                      )}
+                    </li>
+                  </Fragment>
+                )
+              })}
             </ul>
           )}
           <AddChild parent={task} tree={tree} today={today} actions={actions} />

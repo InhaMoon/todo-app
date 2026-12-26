@@ -1,7 +1,8 @@
 import { Fragment, memo, useState } from 'react'
 import type { Actions } from '../hooks/useAppData'
 import { monthDay, parseDate, relativeShort, weekdayRel } from '../lib/dates'
-import { breadcrumb, type Tree } from '../lib/tree'
+import { IconTarget } from './Icons'
+import { groupedOrder, parentOf, type Tree } from '../lib/tree'
 import type { Task } from '../lib/types'
 import { IconArrowRight } from './Icons'
 import TaskItem from './TaskItem'
@@ -29,7 +30,10 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
   const [over, setOver] = useState(false)
   const [dropBefore, setDropBefore] = useState<string | null | undefined>(undefined)
 
-  const todo = tasks.filter((t) => t.status === 'todo')
+  const todo = groupedOrder(
+    tasks.filter((t) => t.status === 'todo'),
+    tree,
+  )
   const done = tasks.filter((t) => t.status === 'done')
   const dropped = tasks.filter((t) => t.status === 'dropped')
   const total = todo.length + done.length
@@ -46,15 +50,8 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
     setTitle('')
   }
 
-  const item = (t: Task) => (
-    <TaskItem
-      key={t.id}
-      task={t}
-      today={today}
-      actions={actions}
-      crumb={breadcrumb(tree, t)}
-      onOpen={onOpen}
-    />
+  const item = (t: Task, nested = false) => (
+    <TaskItem key={t.id} task={t} today={today} actions={actions} nested={nested} onOpen={onOpen} />
   )
 
   return (
@@ -94,11 +91,11 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
     >
       <header className="mb-3">
         <div className="flex items-center justify-between gap-2">
-          <div>
-            <span className="block text-2xl font-bold leading-none tracking-tight">
+          <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <span className="text-2xl font-bold leading-none tracking-tight">
               {d.getMonth() + 1}월 {d.getDate()}일
             </span>
-            <span className={`mt-1 block text-sm font-medium ${[0, 6].includes(d.getDay()) ? 'text-danger' : 'text-sub'}`}>
+            <span className={`text-sm font-medium ${[0, 6].includes(d.getDay()) ? 'text-danger' : 'text-sub'}`}>
               {weekdayRel(date, today)}
             </span>
           </div>
@@ -140,12 +137,22 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
       <div data-col-body className="min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-0.5">
         {todo.length > 0 && (
           <ul className="space-y-1.5">
-            {todo.map((t) => (
-              <Fragment key={t.id}>
-                {dropBefore === t.id && <li aria-hidden className="h-1 rounded-full bg-accent" />}
-                {item(t)}
-              </Fragment>
-            ))}
+            {todo.map((t, i) => {
+              const par = parentOf(t, tree)
+              const prevPar = i > 0 ? parentOf(todo[i - 1], tree) : null
+              return (
+                <Fragment key={t.id}>
+                  {dropBefore === t.id && <li aria-hidden className="h-1 rounded-full bg-accent" />}
+                  {par && par.id !== prevPar?.id && (
+                    <li className="flex items-center gap-1.5 px-1 pt-1 text-xs font-semibold text-sub">
+                      <IconTarget className="h-3.5 w-3.5 text-accent" />
+                      <span className="truncate">{par.title}</span>
+                    </li>
+                  )}
+                  {item(t, par !== null)}
+                </Fragment>
+              )
+            })}
             {dropBefore === null && <li aria-hidden className="h-1 rounded-full bg-accent" />}
           </ul>
         )}
@@ -171,7 +178,7 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
             ))}
           </ul>
         )}
-        {done.length > 0 && <ul className="space-y-1.5 pt-1">{done.map(item)}</ul>}
+        {done.length > 0 && <ul className="space-y-1.5 pt-1">{done.map((t) => item(t))}</ul>}
         {total === 0 && ghosts.length === 0 && dropped.length === 0 && (
           <p className="px-1 pt-6 text-center text-xs text-sub">
             {isPast ? '기록 없음' : `${monthDay(date)}에 할 일을 추가하거나 다른 날에서 끌어다 놓으세요`}
@@ -180,7 +187,7 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
         {dropped.length > 0 && (
           <details className="pt-1">
             <summary className="cursor-pointer select-none text-xs text-sub">포기 {dropped.length}</summary>
-            <ul className="mt-1 space-y-0.5">{dropped.map(item)}</ul>
+            <ul className="mt-1 space-y-0.5">{dropped.map((t) => item(t))}</ul>
           </details>
         )}
       </div>

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Actions } from '../hooks/useAppData'
 import { addDays, dateRange, relativeShort, weekdayKo } from '../lib/dates'
-import type { Stat, Tree } from '../lib/tree'
+import { groupedOrder, type Stat, type Tree } from '../lib/tree'
 import type { Task, TaskEvent } from '../lib/types'
 import DayColumn, { type Ghost } from './DayColumn'
 import GoalsStrip from './GoalsStrip'
@@ -55,11 +55,12 @@ export default function TodayView({ tasks, events, tree, stats, today, actions, 
       if (a) a.push(t)
       else m.set(t.scheduled_date, [t])
     }
-    for (const a of m.values()) {
+    for (const [k, a] of m) {
       a.sort((x, y) => x.sort_order - y.sort_order || x.created_at.localeCompare(y.created_at))
+      m.set(k, groupedOrder(a, tree))
     }
     return m
-  }, [dayTasks])
+  }, [dayTasks, tree])
   const byId = useMemo(() => new Map(tasks.map((t) => [t.id, t])), [tasks])
 
   // 이월 이력: 출발 칸의 "이월됨" 표시와 도착 항목의 "~에서" 표시

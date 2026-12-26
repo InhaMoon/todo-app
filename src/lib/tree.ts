@@ -226,7 +226,7 @@ export function nextChildMeta(tree: Tree, parent: Task): { sort_order: number; a
   const max = kids.reduce((m, k) => Math.max(m, k.sort_order), -1)
   return {
     sort_order: Math.max(max + 1, kids.length),
-    after_id: isSequential(kids) ? kids[kids.length - 1].id : null,
+    after_id: null,
   }
 }
 
@@ -240,4 +240,34 @@ export function periodBadge(t: Task, today: string): string {
   const near = ['이번 달', '다음 달', '지난달', '올해', '내년', '작년']
   if (t.scale === 'week') return l.rel
   return near.includes(l.rel) ? l.rel : l.main
+}
+
+const parentKey = (t: Task, tree: Tree) => (t.parent_id && tree.byId.has(t.parent_id) ? t.parent_id : null)
+
+/** 같은 상위 계획을 가진 항목이 붙어 있도록 정렬 (첫 등장 위치 기준) */
+export function groupedOrder(list: Task[], tree: Tree): Task[] {
+  const out: Task[] = []
+  const slot = new Map<string, number>()
+  for (const t of list) {
+    const pk = parentKey(t, tree)
+    if (!pk) {
+      out.push(t)
+      continue
+    }
+    const at = slot.get(pk)
+    if (at === undefined) {
+      slot.set(pk, out.length)
+      out.push(t)
+    } else {
+      let end = at
+      while (end < out.length && parentKey(out[end], tree) === pk) end++
+      out.splice(end, 0, t)
+    }
+  }
+  return out
+}
+
+export function parentOf(t: Task, tree: Tree): Task | null {
+  const pk = parentKey(t, tree)
+  return pk ? (tree.byId.get(pk) ?? null) : null
 }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Actions } from '../hooks/useAppData'
-import { addDays, dateRange, dateTag, monthDay, weekdayKo } from '../lib/dates'
+import { addDays, dateRange, relativeShort, weekdayKo } from '../lib/dates'
 import type { Stat, Tree } from '../lib/tree'
 import type { Task, TaskEvent } from '../lib/types'
 import DayColumn, { type Ghost } from './DayColumn'
@@ -55,21 +55,22 @@ export default function TodayView({ tasks, events, tree, stats, today, actions, 
       if (a) a.push(t)
       else m.set(t.scheduled_date, [t])
     }
+    for (const a of m.values()) {
+      a.sort((x, y) => x.sort_order - y.sort_order || x.created_at.localeCompare(y.created_at))
+    }
     return m
   }, [dayTasks])
   const byId = useMemo(() => new Map(tasks.map((t) => [t.id, t])), [tasks])
 
   // 이월 이력: 출발 칸의 "이월됨" 표시와 도착 항목의 "~에서" 표시
-  const { ghostsByDate, incoming } = useMemo(() => {
+  const ghostsByDate = useMemo(() => {
     const g = new Map<string, Ghost[]>()
-    const inc = new Map<string, string>()
     const seen = new Set<string>()
     const ordered = [...events].sort((a, b) => a.event_date.localeCompare(b.event_date))
     for (const e of ordered) {
       const t = byId.get(e.task_id)
       if (!t || t.scale !== 'day' || t.status === 'dropped' || !e.from_date || !e.to_date) continue
       if (e.from_date === e.to_date) continue
-      if (t.scheduled_date === e.to_date) inc.set(t.id, e.from_date)
       if (t.scheduled_date === e.from_date) continue
       const k = `${t.id}|${e.from_date}`
       if (seen.has(k)) continue
@@ -78,7 +79,7 @@ export default function TodayView({ tasks, events, tree, stats, today, actions, 
       arr.push({ key: k, task: t, to: e.to_date })
       g.set(e.from_date, arr)
     }
-    return { ghostsByDate: g, incoming: inc }
+    return g
   }, [events, byId])
 
   const links = useMemo<RolloverLink[]>(() => {
@@ -87,6 +88,7 @@ export default function TodayView({ tasks, events, tree, stats, today, actions, 
     for (const e of events) {
       const t = byId.get(e.task_id)
       if (!t || t.scale !== 'day' || t.status === 'dropped' || !e.from_date || !e.to_date) continue
+      if (t.scheduled_date === e.from_date) continue
       const key = `${t.id}|${e.from_date}|${e.to_date}`
       if (seen.has(key)) continue
       seen.add(key)
@@ -152,11 +154,21 @@ export default function TodayView({ tasks, events, tree, stats, today, actions, 
   }, [focus, scrollToDate])
 
   const onDropTask = useCallback(
-    (id: string, date: string) => {
+    (id: string, date: string, beforeId: string | null) => {
       const t = byId.get(id)
-      if (t && t.status === 'todo' && t.scale === 'day' && t.scheduled_date !== date) actions.moveTask(t, date)
+      if (!t || t.status !== 'todo' || t.scale !== 'day') return
+      const col = (byDate.get(date) ?? []).filter((x) => x.status === 'todo' && x.id !== id)
+      let idx = beforeId ? col.findIndex((x) => x.id === beforeId) : -1
+      if (idx < 0) idx = col.length
+      col.splice(idx, 0, t)
+      col.forEach((x, i) => {
+        if (x.id === t.id) {
+          if (t.scheduled_date !== date) actions.moveTask(t, date, undefined, i)
+          else if (t.sort_order !== i) actions.setSort(t, i)
+        } else if (x.sort_order !== i) actions.setSort(x, i)
+      })
     },
-    [byId, actions],
+    [byId, byDate, actions],
   )
   const onJump = useCallback((date: string) => scrollToDate(date, true), [scrollToDate])
 
@@ -169,7 +181,7 @@ export default function TodayView({ tasks, events, tree, stats, today, actions, 
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex gap-2 px-3 pt-2 md:max-w-xl">
+      <div className="mx-auto flex w-full gap-2 px-3 pt-2 md:max-w-xl">
         {trio.map((d) => {
           const s = stat(d)
           const pct = s.total ? s.done / s.total : 0
@@ -183,17 +195,15 @@ export default function TodayView({ tasks, events, tree, stats, today, actions, 
             >
               <Ring pct={pct} active={d === focus} />
               <span className="min-w-0">
-                <span className="block truncate text-xs font-semibold">{dateTag(d, today)}</span>
-                <span className="block truncate text-[11px] text-sub">
-                  {monthDay(d)} · {s.total ? `${s.done}/${s.total}` : '없음'}
-                </span>
+                <span className="block truncate text-xs font-semibold">{relativeShort(d, today)}</span>
+                <span className="block truncate text-[11px] text-sub">{s.total ? `${s.done}/${s.total}` : '-'}</span>
               </span>
             </button>
           )
         })}
       </div>
 
-      <div className="flex items-center gap-1 px-2 py-1.5 md:max-w-xl">
+      <div className="mx-auto flex w-full items-center gap-1 px-2 py-1.5 md:max-w-xl">
         <button
           onClick={() => scrollToDate(addDays(focus, -1), true)}
           aria-label="이전 날"
@@ -259,7 +269,6 @@ export default function TodayView({ tasks, events, tree, stats, today, actions, 
             today={today}
             tasks={byDate.get(d) ?? EMPTY_TASKS}
             ghosts={ghostsByDate.get(d) ?? EMPTY_GHOSTS}
-            incoming={incoming}
             tree={tree}
             actions={actions}
             onOpen={onOpen}

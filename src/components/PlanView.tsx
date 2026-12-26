@@ -85,7 +85,6 @@ function NodeRow({ node, ctx, step, blocked }: { node: Task; ctx: Ctx; step?: nu
                 {s.done}/{s.total}
               </span>
             )}
-            {node.rollover_count > 0 && <span className="font-semibold text-warn">↻ {node.rollover_count}</span>}
           </span>
           {s && s.total > 1 && (
             <span className="mt-1 block h-1 overflow-hidden rounded-full bg-line">

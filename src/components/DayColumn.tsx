@@ -1,6 +1,6 @@
-import { memo, useState } from 'react'
+import { Fragment, memo, useState } from 'react'
 import type { Actions } from '../hooks/useAppData'
-import { dateTag, monthDay, parseDate, relativeDetail, relativeShort, weekdayKo } from '../lib/dates'
+import { monthDay, parseDate, relativeShort, weekdayRel } from '../lib/dates'
 import { breadcrumb, type Tree } from '../lib/tree'
 import type { Task } from '../lib/types'
 import { IconArrowRight } from './Icons'
@@ -17,17 +17,17 @@ interface Props {
   today: string
   tasks: Task[]
   ghosts: Ghost[]
-  incoming: Map<string, string>
   tree: Tree
   actions: Actions
   onOpen: (t: Task) => void
   onJump: (date: string) => void
-  onDropTask: (taskId: string, date: string) => void
+  onDropTask: (taskId: string, date: string, beforeId: string | null) => void
 }
 
-function DayColumn({ date, today, tasks, ghosts, incoming, tree, actions, onOpen, onJump, onDropTask }: Props) {
+function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, onDropTask }: Props) {
   const [title, setTitle] = useState('')
   const [over, setOver] = useState(false)
+  const [dropBefore, setDropBefore] = useState<string | null | undefined>(undefined)
 
   const todo = tasks.filter((t) => t.status === 'todo')
   const done = tasks.filter((t) => t.status === 'done')
@@ -53,7 +53,6 @@ function DayColumn({ date, today, tasks, ghosts, incoming, tree, actions, onOpen
       today={today}
       actions={actions}
       crumb={breadcrumb(tree, t)}
-      origin={incoming.get(t.id)}
       onOpen={onOpen}
     />
   )
@@ -64,34 +63,48 @@ function DayColumn({ date, today, tasks, ghosts, incoming, tree, actions, onOpen
       onDragOver={(e) => {
         e.preventDefault()
         if (!over) setOver(true)
+        const li = (e.target as HTMLElement).closest<HTMLElement>('[data-task-id]')
+        if (li) {
+          const r = li.getBoundingClientRect()
+          const id = li.dataset.taskId ?? ''
+          const idx = todo.findIndex((t) => t.id === id)
+          const before = e.clientY < r.top + r.height / 2 ? id : (todo[idx + 1]?.id ?? null)
+          setDropBefore(before)
+        } else {
+          setDropBefore(null)
+        }
       }}
-      onDragLeave={() => setOver(false)}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+          setOver(false)
+          setDropBefore(undefined)
+        }
+      }}
       onDrop={(e) => {
         e.preventDefault()
+        const before = dropBefore ?? null
         setOver(false)
+        setDropBefore(undefined)
         const id = e.dataTransfer.getData('text/plain')
-        if (id) onDropTask(id, date)
+        if (id) onDropTask(id, date, before)
       }}
       className={`flex h-full shrink-0 basis-[84%] snap-center md:w-[320px] md:basis-[320px] flex-col rounded-2xl border p-3 transition-colors ${
         isToday ? 'border-accent/60 bg-accent/5' : 'border-line bg-paper'
       } ${over ? 'outline-2 outline-accent' : ''}`}
     >
       <header className="mb-3">
-        <div className="flex items-start justify-between gap-2">
+        <div className="flex items-center justify-between gap-2">
           <div>
-            <div className="flex items-baseline gap-1.5">
-              <span className="text-2xl font-bold leading-none tracking-tight">
-                {d.getMonth() + 1}월 {d.getDate()}일
-              </span>
-              <span className={`text-base font-semibold ${[0, 6].includes(d.getDay()) ? 'text-danger' : 'text-sub'}`}>
-                {weekdayKo(date)}요일
-              </span>
-            </div>
-            <p className="mt-1 text-xs text-sub">{relativeDetail(date, today)}</p>
+            <span className="block text-2xl font-bold leading-none tracking-tight">
+              {d.getMonth() + 1}월 {d.getDate()}일
+            </span>
+            <span className={`mt-1 block text-sm font-medium ${[0, 6].includes(d.getDay()) ? 'text-danger' : 'text-sub'}`}>
+              {weekdayRel(date, today)}
+            </span>
           </div>
           <span
-            className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${
-              isToday ? 'bg-accent text-white' : 'border border-line bg-card text-sub'
+            className={`shrink-0 rounded-full px-3 py-1.5 text-sm font-bold ${
+              isToday ? 'bg-accent text-white' : 'border border-line bg-card text-ink'
             }`}
           >
             {relativeShort(date, today)}
@@ -102,7 +115,7 @@ function DayColumn({ date, today, tasks, ghosts, incoming, tree, actions, onOpen
         </div>
         <p className="mt-1 text-xs text-sub">
           {total === 0 ? '비어 있음' : `${done.length}/${total} 완료`}
-          {isPast && todo.length > 0 && <span className="font-medium text-warn"> · 미완료 {todo.length}</span>}
+          
         </p>
       </header>
 
@@ -125,7 +138,17 @@ function DayColumn({ date, today, tasks, ghosts, incoming, tree, actions, onOpen
       )}
 
       <div data-col-body className="min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-0.5">
-        {todo.length > 0 && <ul className="space-y-1.5">{todo.map(item)}</ul>}
+        {todo.length > 0 && (
+          <ul className="space-y-1.5">
+            {todo.map((t) => (
+              <Fragment key={t.id}>
+                {dropBefore === t.id && <li aria-hidden className="h-1 rounded-full bg-accent" />}
+                {item(t)}
+              </Fragment>
+            ))}
+            {dropBefore === null && <li aria-hidden className="h-1 rounded-full bg-accent" />}
+          </ul>
+        )}
         {ghosts.length > 0 && (
           <ul className="space-y-1.5">
             {ghosts.map((g) => (
@@ -139,9 +162,10 @@ function DayColumn({ date, today, tasks, ghosts, incoming, tree, actions, onOpen
                 </span>
                 <button
                   onClick={() => onJump(g.to)}
-                  className="flex shrink-0 items-center gap-1 rounded-full bg-warn px-2.5 py-1 text-xs font-semibold text-white active:scale-95"
+                  aria-label="이동한 날짜로 가기"
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-warn text-white active:scale-95"
                 >
-                  {dateTag(g.to, today)}로 이월 <IconArrowRight className="h-3.5 w-3.5" />
+                  <IconArrowRight className="h-4 w-4" />
                 </button>
               </li>
             ))}

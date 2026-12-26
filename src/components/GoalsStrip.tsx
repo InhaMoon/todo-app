@@ -51,7 +51,7 @@ export default function GoalsStrip({ tasks, focus, stats, actions, onOpen }: Pro
   }
 
   return (
-    <div className="border-b border-line px-3 py-1.5">
+    <div className="mx-auto w-full border-b border-line px-3 py-1.5 md:max-w-xl">
       <button onClick={() => setOpen((v) => !v)} className="flex w-full items-center justify-between text-xs text-sub">
         <span>
           이번 주 목표 <b className="text-ink">{count(weekly)}</b> · 이번 달 목표 <b className="text-ink">{count(monthly)}</b>

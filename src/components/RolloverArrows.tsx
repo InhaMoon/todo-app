@@ -46,17 +46,18 @@ export default function RolloverArrows({
           return !body || (y >= body.top && y <= body.bottom)
         }
         if (!inBody(a, ya) || !inBody(c, yc)) continue
-        const x1 = ra.right - b.left
-        const x2 = rc.left - b.left
+        const fwd = rc.left >= ra.right
+        if (!fwd && rc.right > ra.left) continue
+        const x1 = (fwd ? ra.right : ra.left) - b.left
+        const x2 = (fwd ? rc.left : rc.right) - b.left
         const y1 = ya - b.top
         const y2 = yc - b.top
-        if (x2 <= x1) continue
-        const dx = Math.max(20, (x2 - x1) / 2)
+        const dx = Math.max(20, Math.abs(x2 - x1) / 2) * (fwd ? 1 : -1)
         out.push({
           key: l.key,
           x1,
           y1,
-          d: `M${x1.toFixed(1)} ${y1.toFixed(1)} C${(x1 + dx).toFixed(1)} ${y1.toFixed(1)}, ${(x2 - dx).toFixed(1)} ${y2.toFixed(1)}, ${(x2 - 2).toFixed(1)} ${y2.toFixed(1)}`,
+          d: `M${x1.toFixed(1)} ${y1.toFixed(1)} C${(x1 + dx).toFixed(1)} ${y1.toFixed(1)}, ${(x2 - dx).toFixed(1)} ${y2.toFixed(1)}, ${(x2 - (fwd ? 2 : -2)).toFixed(1)} ${y2.toFixed(1)}`,
         })
       }
       const sig = JSON.stringify(out)

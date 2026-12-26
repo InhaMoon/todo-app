@@ -45,9 +45,6 @@ export default function BacklogView({ tasks, tree, today, actions, onOpen }: Pro
               {breadcrumb(tree, t) && <span className="block truncate text-[11px] text-sub">{breadcrumb(tree, t)}</span>}
               <span className="block text-sm">{t.title}</span>
             </button>
-            {t.rollover_count > 0 && (
-              <span className="rounded bg-paper px-1.5 text-[11px] text-warn">↻ {t.rollover_count}</span>
-            )}
             <button
               onClick={() => actions.moveTask(t, today)}
               className="flex items-center gap-1 rounded-lg bg-paper px-3 py-2 text-sm text-sub hover:bg-paper hover:text-accent"

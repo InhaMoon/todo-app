@@ -59,7 +59,6 @@ export default function CleanupModal({ initial, today, streak, actions }: Props)
                     <span className="text-sm">{t.title}</span>
                     <span className="shrink-0 text-xs text-sub">
                       {t.scheduled_date && `${monthDay(t.scheduled_date)}(${weekdayKo(t.scheduled_date)})`}
-                      {t.rollover_count > 0 && ` · 이월 ${t.rollover_count}`}
                     </span>
                   </div>
                   <div className="flex gap-2 text-sm">

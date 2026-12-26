@@ -67,7 +67,7 @@ export function useAppData(userId: string) {
       supabase
         .from('task_events')
         .select('id,task_id,type,from_date,to_date,event_date')
-        .eq('type', 'rollover')
+        .in('type', ['rollover', 'edit'])
         .gte('event_date', formatDate(cutoff)),
       supabase.from('checkins').select('date').order('date', { ascending: false }).limit(400),
     ])
@@ -120,7 +120,7 @@ export function useAppData(userId: string) {
       })
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'task_events' }, (p) => {
         const row = p.new as unknown as TaskEvent & { type: string }
-        if (row.type !== 'rollover') return
+        if (!row.from_date || !row.to_date) return
         setEvents((prev) => (prev.some((e) => eventKey(e) === eventKey(row)) ? prev : [...prev, row]))
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'checkins' }, () => {
@@ -233,27 +233,34 @@ export function useAppData(userId: string) {
       enqueue(task.id, () => apiUpdateTask(task.id, { parent_id: parentId }))
     }
 
+    const setSort = (task: Task, n: number) => {
+      patchLocal(task.id, { sort_order: n })
+      enqueue(task.id, () => apiUpdateTask(task.id, { sort_order: n }))
+    }
+
     const setAfter = (task: Task, afterId: string | null) => {
       patchLocal(task.id, { after_id: afterId })
       enqueue(task.id, () => apiUpdateTask(task.id, { after_id: afterId }))
     }
 
     /** 기간/날짜 이동. to=null 이면 백로그(일 단위만). 현재 기간 이하에서 앞으로 미루면 이월 +1 */
-    const moveTask = (task: Task, to: string | null, reason?: string) => {
+    const moveTask = (task: Task, to: string | null, reason?: string, sort?: number) => {
       const from = taskPeriod(task)
       const cur = periodKeyOf(task.scale, today)
       const isRollover = task.scale !== 'life' && to !== null && from !== null && from <= cur && to > from
+      const isDayMove = task.scale === 'day' && from !== null && to !== null && from !== to
       const patch: TaskPatch = {
         ...periodPatch(task.scale, to),
         ...(isRollover ? { rollover_count: task.rollover_count + 1 } : {}),
+        ...(sort !== undefined ? { sort_order: sort } : {}),
       }
       patchLocal(task.id, patch)
       const type = isRollover ? 'rollover' : to === null ? 'backlog' : 'edit'
-      if (isRollover) {
+      if (isDayMove) {
         const ev: TaskEvent = {
           id: `local-${crypto.randomUUID()}`,
           task_id: task.id,
-          type: 'rollover',
+          type: isRollover ? 'rollover' : 'edit',
           from_date: from,
           to_date: to,
           event_date: today,
@@ -328,6 +335,7 @@ export function useAppData(userId: string) {
       renameTask,
       setParent,
       setAfter,
+      setSort,
       moveKid,
       setSequential,
       moveTask,

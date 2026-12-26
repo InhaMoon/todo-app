@@ -1,15 +1,14 @@
 import { memo } from 'react'
 import type { Actions } from '../hooks/useAppData'
-import { addDays, dateTag } from '../lib/dates'
+import { addDays } from '../lib/dates'
 import type { Task } from '../lib/types'
-import { IconArrowLeft, IconArrowRight, IconCheck, IconInbox, IconX } from './Icons'
+import { IconArrowRight, IconCheck, IconInbox, IconX } from './Icons'
 
 interface Props {
   task: Task
   today: string
   actions: Actions
   crumb: string | null
-  origin?: string
   onOpen: (t: Task) => void
 }
 
@@ -38,7 +37,7 @@ function IconBtn({
   )
 }
 
-function TaskItem({ task, today, actions, crumb, origin, onOpen }: Props) {
+function TaskItem({ task, today, actions, crumb, onOpen }: Props) {
   const isDone = task.status === 'done'
   const isDropped = task.status === 'dropped'
   const date = task.scheduled_date
@@ -59,6 +58,7 @@ function TaskItem({ task, today, actions, crumb, origin, onOpen }: Props) {
   return (
     <li
       data-node={date ? `${task.id}@${date}` : undefined}
+      data-task-id={isDone ? undefined : task.id}
       draggable={!isDone}
       onDragStart={(e) => {
         e.dataTransfer.setData('text/plain', task.id)
@@ -82,24 +82,6 @@ function TaskItem({ task, today, actions, crumb, origin, onOpen }: Props) {
           <span className={`block break-words text-[15px] leading-snug ${isDone ? 'text-sub line-through' : ''}`}>
             {task.title}
           </span>
-          {!isDone && (task.rollover_count > 0 || origin) && (
-            <span className="mt-1.5 flex flex-wrap gap-1.5">
-              {task.rollover_count > 0 && (
-                <span
-                  className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold ${
-                    task.rollover_count >= 2 ? 'bg-warn text-white' : 'bg-warn/15 text-warn'
-                  }`}
-                >
-                  ↻ 이월 {task.rollover_count}회
-                </span>
-              )}
-              {origin && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-accent/10 px-2 py-0.5 text-xs font-medium text-accent">
-                  <IconArrowLeft className="h-3 w-3" /> {dateTag(origin, today)}에서
-                </span>
-              )}
-            </span>
-          )}
         </button>
 
         {!isDone && (

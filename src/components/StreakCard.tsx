@@ -19,10 +19,11 @@ export default function StreakCard({ checkinDates, today, done, total }: Props) 
   const C = 2 * Math.PI * R
 
   return (
-    <div className="flex items-center gap-3 rounded-2xl border border-line bg-card px-3 py-1.5">
-      <div className={`flex items-center gap-1 ${checkedToday ? 'text-warn' : 'text-sub'}`}>
-        <IconFlame />
-        <span className="text-lg font-bold leading-none">{streak}</span>
+    <div className="flex items-center gap-2 rounded-2xl border border-line bg-card px-2 md:gap-3 md:px-3 py-1.5">
+      <div className={`flex items-center gap-0.5 md:gap-1 ${checkedToday ? 'text-warn' : 'text-sub'}`}>
+        <IconFlame className="h-7 w-7 md:h-9 md:w-9" />
+        <span className="text-2xl font-extrabold leading-none md:text-3xl">{streak}</span>
+        <span className="text-xs font-bold md:text-sm">일</span>
       </div>
       <div className="flex gap-1.5" title="최근 7일 출석">
         {week.map((d) => (
@@ -38,7 +39,7 @@ export default function StreakCard({ checkinDates, today, done, total }: Props) 
           </span>
         ))}
       </div>
-      <div className="relative h-8 w-8" title={`오늘 ${done}/${total}`}>
+      <div className="relative hidden h-8 w-8 md:block" title={`오늘 ${done}/${total}`}>
         <svg viewBox="0 0 32 32" className="h-8 w-8 -rotate-90">
           <circle cx="16" cy="16" r={R} fill="none" strokeWidth="3" className="stroke-line" />
           <circle

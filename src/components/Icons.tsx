@@ -57,11 +57,6 @@ export const IconFlame = (p: P) => (
     />
   </svg>
 )
-export const IconArrowLeft = (p: P) => (
-  <Svg {...p}>
-    <path d="M19 12H5M11 6l-6 6 6 6" />
-  </Svg>
-)
 export const IconPlus = (p: P) => (
   <Svg {...p}>
     <path d="M12 5v14M5 12h14" />
@@ -72,21 +67,10 @@ export const IconChevronDown = (p: P) => (
     <path d="M6 9l6 6 6-6" />
   </Svg>
 )
-export const IconCalendar = (p: P) => (
-  <Svg {...p}>
-    <rect x="4" y="5" width="16" height="15" rx="2" />
-    <path d="M4 10h16M9 3v4M15 3v4" />
-  </Svg>
-)
 export const IconTarget = (p: P) => (
   <Svg {...p}>
     <circle cx="12" cy="12" r="8" />
     <circle cx="12" cy="12" r="4" />
     <circle cx="12" cy="12" r="0.5" />
-  </Svg>
-)
-export const IconRepeat = (p: P) => (
-  <Svg {...p}>
-    <path d="M17 3l3 3-3 3M20 6H9a5 5 0 00-5 5M7 21l-3-3 3-3M4 18h11a5 5 0 005-5" />
   </Svg>
 )

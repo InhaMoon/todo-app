@@ -27,6 +27,9 @@ function eventKey(e: Pick<TaskEvent, 'task_id' | 'from_date' | 'to_date' | 'even
   return `${e.task_id}|${e.from_date}|${e.to_date}|${e.event_date}`
 }
 
+/** 탭을 오갈 때 전체 다시 불러오기의 최소 간격 */
+const RELOAD_GAP_MS = 15_000
+
 export function useAppData(userId: string) {
   const [dayStartHour, setDayStartHour] = useState(2)
   const [now, setNow] = useState(() => new Date())
@@ -44,6 +47,7 @@ export function useAppData(userId: string) {
   const [error, setError] = useState('')
 
   const pending = useRef(new Map<string, number>())
+  const loadedAt = useRef(0)
   const chains = useRef(new Map<string, Promise<void>>())
 
   // 디버그용 날짜 이동: 개발 서버(npm run dev)에서만 동작하고 배포 빌드에서는 항상 0
@@ -60,6 +64,7 @@ export function useAppData(userId: string) {
   }, [])
 
   const load = useCallback(async () => {
+    loadedAt.current = Date.now()
     const cutoff = new Date(Date.now() - 45 * 86_400_000)
     const [s, a, b, c, ev, ck] = await Promise.all([
       supabase.from('user_settings').select('day_start_hour').maybeSingle(),
@@ -136,10 +141,17 @@ export function useAppData(userId: string) {
   }, [])
 
   useEffect(() => {
-    const tick = () => setNow(new Date())
+    // "오늘"은 시간 단위로만 바뀌므로 같은 시간대에는 다시 그리지 않는다
+    const hour = (d: Date) => Math.floor(d.getTime() / 3_600_000)
+    const tick = () =>
+      setNow((prev) => {
+        const n = new Date()
+        return hour(n) === hour(prev) ? prev : n
+      })
     const onVisible = () => {
       tick()
-      if (document.visibilityState === 'visible' && pending.current.size === 0) void load()
+      if (document.visibilityState !== 'visible' || pending.current.size > 0) return
+      if (Date.now() - loadedAt.current > RELOAD_GAP_MS) void load()
     }
     const id = setInterval(tick, 60_000)
     document.addEventListener('visibilitychange', onVisible)
@@ -286,19 +298,6 @@ export function useAppData(userId: string) {
       })
     }
 
-    const moveKid = (kids: Task[], i: number, dir: -1 | 1) => {
-      const j = i + dir
-      if (j < 0 || j >= kids.length) return
-      const next = kids.slice()
-      ;[next[i], next[j]] = [next[j], next[i]]
-      next.forEach((k, p) => {
-        const linked = p > 0 && k.after_id === next[p - 1].id
-        const patch: TaskPatch = { sort_order: p, after_id: linked ? next[p - 1].id : null }
-        patchLocal(k.id, patch)
-        enqueue(k.id, () => apiUpdateTask(k.id, patch))
-      })
-    }
-
     /** 이월 횟수 증가 없이 기간/날짜만 변경 (시트에서 직접 수정할 때) */
     const setPeriod = (task: Task, key: string | null) => {
       const patch: TaskPatch = periodPatch(task.scale, key)
@@ -361,7 +360,6 @@ export function useAppData(userId: string) {
       setAfter,
       setSort,
       setGhostSort,
-      moveKid,
       moveTask,
       setPeriod,
       moveMany,

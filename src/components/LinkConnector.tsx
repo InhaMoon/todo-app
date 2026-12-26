@@ -1,29 +1,21 @@
-/** 형제 계획 사이의 "이어짐" 화살표. 눌러서 연결/해제 (연결 = 앞의 것이 끝나야 다음 진행) */
-export default function LinkConnector({ linked, onToggle }: { linked: boolean; onToggle: () => void }) {
+/** 앞 계획에서 이어진다는 표시. 해제는 묶음 밖으로 끌어서 한다 */
+export default function LinkArrow({ className = '', style }: { className?: string; style?: React.CSSProperties }) {
   return (
-    <li className="flex justify-center" aria-label={linked ? '연결됨' : '연결 안 됨'}>
-      <button
-        onClick={onToggle}
-        title={linked ? '연결 해제' : '다음 계획과 이어서 진행'}
-        className="group flex h-5 w-16 items-center justify-center"
-      >
-        <svg
-          viewBox="0 0 16 20"
-          className={`h-5 w-4 transition-colors ${
-            linked ? 'text-accent' : 'text-sub/30 group-hover:text-accent/60'
-          }`}
-        >
-          <path
-            d="M8 1v13M3.5 10.5L8 15l4.5-4.5"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={linked ? 2.5 : 1.8}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeDasharray={linked ? undefined : '1 3.5'}
-          />
-        </svg>
-      </button>
-    </li>
+    <svg
+      style={style}
+      viewBox="0 0 10 12"
+      role="img"
+      aria-label="이어진 계획"
+      className={`h-3 w-2.5 text-accent ${className}`}
+    >
+      <path
+        d="M5 1v9M2 7l3 3.2L8 7"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
   )
 }

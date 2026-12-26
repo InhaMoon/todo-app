@@ -3,7 +3,8 @@ import type { Actions } from '../hooks/useAppData'
 import { addDays, monthStart, weekStart, yearStart } from '../lib/dates'
 import { chainTasks, linkChanges } from '../lib/chain'
 import { getDrag, setDrag } from '../lib/dnd'
-import { endSort } from '../lib/sort'
+import { useRecentDrops } from '../lib/drops'
+import { endSort, placeSorts } from '../lib/sort'
 import {
   DEFAULT_STAGES,
   SCALE_RANK,
@@ -16,9 +17,10 @@ import {
 } from '../lib/tree'
 import type { Scale, Task } from '../lib/types'
 import AddChild from './AddChild'
-import { DropZones } from './DropHint'
+import UndoDrop from './UndoDrop'
+import { DropZones, ReleaseBadge } from './DropHint'
 import { BeforeLabel } from './Family'
-import LinkConnector from './LinkConnector'
+import LinkArrow from './LinkConnector'
 import { IconArrowRight, IconCheck, IconChevronDown, IconPlus } from './Icons'
 
 const NO_KIDS: Task[] = []
@@ -41,6 +43,7 @@ interface Ctx {
 function NodeRow({ node, ctx, before, blocked }: { node: Task; ctx: Ctx; before?: Task; blocked?: boolean }) {
   const { tree, stats, today, actions } = ctx
   const kids = tree.children.get(node.id) ?? NO_KIDS
+  const dropped = useRecentDrops().items.has(node.id)
   const open = !ctx.collapsed.has(node.id)
   const [adding, setAdding] = useState(false)
   const s = stats.get(node.id)
@@ -49,6 +52,13 @@ function NodeRow({ node, ctx, before, blocked }: { node: Task; ctx: Ctx; before?
   const pct = s && s.total ? (s.done / s.total) * 100 : 0
   const zone = ctx.drop?.id === node.id ? ctx.drop.zone : null
   const canNext = (node.scale === 'week' || node.scale === 'month' || node.scale === 'year') && per && !done
+
+  if (dropped)
+    return (
+      <li className="rounded-xl border border-line bg-card px-3 py-2">
+        <UndoDrop task={node} />
+      </li>
+    )
 
   return (
     <li>
@@ -98,7 +108,9 @@ function NodeRow({ node, ctx, before, blocked }: { node: Task; ctx: Ctx; before?
           {done && <IconCheck className="h-3.5 w-3.5" />}
         </button>
         <button onClick={() => ctx.onOpen(node)} className="min-w-0 flex-1 px-1 text-left">
-          <span className={`block truncate text-[15px] ${done ? 'text-sub line-through' : blocked ? 'text-sub' : ''}`}>{node.title}</span>
+          <span className={`block truncate text-[15px] ${done ? 'text-sub line-through' : blocked ? 'text-sub' : ''}`}>
+            {node.title}
+          </span>
           {before && <BeforeLabel task={before} today={today} />}
           <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px]">
             <span className="rounded-full bg-accent/10 px-2 py-0.5 font-semibold text-accent">
@@ -139,7 +151,16 @@ function NodeRow({ node, ctx, before, blocked }: { node: Task; ctx: Ctx; before?
       {(adding || (open && kids.length > 0)) && (
         <div className="ml-5 mt-1.5 space-y-1.5 border-l-2 border-accent/25 pl-3">
           {open && kids.length > 0 && <SiblingList list={kids} ctx={ctx} />}
-          {adding && <AddChild parent={node} tree={tree} today={today} actions={actions} autoFocus />}
+          {adding && (
+            <AddChild
+              parent={node}
+              tree={tree}
+              today={today}
+              actions={actions}
+              autoFocus
+              onClose={() => setAdding(false)}
+            />
+          )}
         </div>
       )}
     </li>
@@ -157,9 +178,7 @@ function SiblingList({ list: raw, ctx }: { list: Task[]; ctx: Ctx }) {
         const blocked = pred !== undefined && pred.status !== 'done' && k.status !== 'done'
         return (
           <Fragment key={k.id}>
-            {prev && (
-              <LinkConnector linked={linked} onToggle={() => ctx.actions.setAfter(k, linked ? null : prev.id)} />
-            )}
+            {prev && <li className="flex h-4 items-center justify-center">{linked && <LinkArrow />}</li>}
             <NodeRow node={k} ctx={ctx} before={blocked && !linked ? pred : undefined} blocked={blocked} />
           </Fragment>
         )
@@ -234,6 +253,7 @@ export default function PlanView({ tasks, tree, stats, today, actions, onOpen }:
       })
 
   const [drop, setDrop] = useState<{ id: string; zone: Zone } | null>(null)
+  const [releasing, setReleasing] = useState(false)
 
   /** 카드 위/아래 끝 = 순서, 가운데 왼쪽 = 하위로, 가운데 오른쪽 = 이어서 */
   const zoneOf = (e: React.DragEvent, t: Task): { id: string; zone: Zone } | null => {
@@ -245,7 +265,8 @@ export default function PlanView({ tasks, tree, stats, today, actions, onOpen }:
     const fits = (p: Task | undefined) => !p || SCALE_RANK[p.scale] >= SCALE_RANK[me.scale]
     const up = t.parent_id ? tree.byId.get(t.parent_id) : undefined
     const openKids = !collapsed.has(t.id) && (tree.children.get(t.id)?.length ?? 0) > 0
-    const zone: Zone = f < 0.25 ? 'before' : f > 0.75 && !openKids ? 'after' : e.clientX < r.left + r.width / 2 ? 'nest' : 'link'
+    const zone: Zone =
+      f < 0.25 ? 'before' : f > 0.75 && !openKids ? 'after' : e.clientX < r.left + r.width / 2 ? 'nest' : 'link'
     if (zone === 'nest') return fits(t) ? { id: t.id, zone } : null
     if (!fits(up) || (!up && me.scale === 'day')) return null
     // 최상위에서 단위가 다르면 순서·연속이 없고, 상위에서 빼내는 것만 가능
@@ -264,18 +285,31 @@ export default function PlanView({ tasks, tree, stats, today, actions, onOpen }:
       mode: alone ? 'nest' : zone === 'link' ? 'link' : 'line',
       prev: list[at - 1]?.id ?? null,
       next: list[at]?.id ?? null,
-      keep: false,
+      release: false,
     })
     list.splice(at, 0, me)
-    list.forEach((x, i) => {
-      if (x.id !== me.id && x.sort_order !== i) actions.setSort(x, i)
-    })
+    const sorts = placeSorts(
+      list.map((x) => ({ id: x.id, sort: x.sort_order })),
+      me.id,
+    )
+    for (const x of list) {
+      const v = sorts.get(x.id)
+      if (v !== undefined && x.id !== me.id) actions.setSort(x, v)
+    }
     actions.patchTask(me.id, {
       parent_id: parent,
-      sort_order: alone ? endSort() : at,
+      sort_order: alone ? endSort() : (sorts.get(me.id) ?? endSort()),
       ...(links.has(me.id) ? { after_id: links.get(me.id) ?? null } : {}),
     })
     for (const [id, after] of links) if (id !== me.id) actions.patchTask(id, { after_id: after })
+  }
+
+  /** 카드 바깥의 빈 곳에 놓으면 연속이 풀린다 */
+  const outside = (e: React.DragEvent): Task | null => {
+    const d = getDrag()
+    const me = d?.plan ? tree.byId.get(d.id) : undefined
+    if (!me || (e.target as HTMLElement).closest('[data-plan-id]')) return null
+    return me.after_id || tasks.some((t) => t.after_id === me.id) ? me : null
   }
 
   const ctx: Ctx = {
@@ -321,10 +355,42 @@ export default function PlanView({ tasks, tree, stats, today, actions, onOpen }:
   return (
     <section
       onDragLeave={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDrop(null)
+        if (e.currentTarget.contains(e.relatedTarget as Node | null)) return
+        setDrop(null)
+        setReleasing(false)
       }}
-      onDragEnd={() => setDrop(null)}
-      className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 py-3">
+      onDragEnd={() => {
+        setDrop(null)
+        setReleasing(false)
+      }}
+      onDragOver={(e) => {
+        const me = outside(e)
+        if (me) e.preventDefault()
+        if (me && drop) setDrop(null)
+        if (!!me !== releasing) setReleasing(!!me)
+      }}
+      onDrop={(e) => {
+        const me = outside(e)
+        setReleasing(false)
+        if (!me) return
+        e.preventDefault()
+        setDrag(null)
+        for (const [id, after] of linkChanges(tasks, {
+          id: me.id,
+          mode: 'nest',
+          prev: null,
+          next: null,
+          release: true,
+        }))
+          actions.patchTask(id, { after_id: after })
+      }}
+      className="min-h-0 flex-1 space-y-4 overflow-y-auto px-[max(0.75rem,calc(50%-17.25rem))] py-3"
+    >
+      {releasing && (
+        <div className="pointer-events-none sticky top-6 z-30 h-0">
+          <ReleaseBadge />
+        </div>
+      )}
       <form onSubmit={submit} className="space-y-2 rounded-2xl border border-line bg-card p-3">
         <p className="text-xs font-semibold text-sub">언제까지 이루고 싶나요?</p>
         <div className="flex flex-wrap gap-1.5">

@@ -1,8 +1,8 @@
 import type { Actions } from '../hooks/useAppData'
 import { linkChanges } from './chain'
-import { parentIn, type ColNode, type Column } from './column'
+import { nodeSort, parentIn, type ColNode, type Column } from './column'
 import type { DragInfo } from './dnd'
-import { endSort } from './sort'
+import { endSort, placeSorts } from './sort'
 import { descendants, type Tree } from './tree'
 import type { Task } from './types'
 
@@ -18,6 +18,8 @@ export interface DropPlan {
   prev: string | null
   next: string | null
   order: ColNode[]
+  /** 연속 묶음 밖으로 끌어내 연결이 풀림 */
+  release: boolean
   /** 표시 위치 (목록 스크롤 영역 기준) */
   y: number
   h: number
@@ -59,20 +61,35 @@ export function locateDrop({ drag, col, date, tree, box, x, y }: Args): DropPlan
   const rows = all.filter((r) => !own.has(r.id))
   const toY = (v: number) => Math.max(0, v - b.top + box.scrollTop)
 
+  /** 이어진 계획 묶음의 화면 범위를 벗어났는지 */
+  function isOut(): boolean {
+    if (!same) return !!task?.after_id || [...tree.byId.values()].some((t) => t.after_id === drag.id)
+    const run = chainRun(col, drag.id)
+    if (run.length < 2) return false
+    const ids = new Set<string>()
+    const add = (id: string) => {
+      ids.add(id)
+      col.children.get(id)?.forEach((k) => add(k.id))
+    }
+    run.forEach(add)
+    const rs = [...ids].flatMap((id) => rectOf(id) ?? [])
+    return y < Math.min(...rs.map((r) => r.top)) || y > Math.max(...rs.map((r) => r.bottom))
+  }
+
   const at = (pid: string | null, ref: string | null, after: boolean) => {
     const level = (col.children.get(pid) ?? []).filter((n) => n.id !== drag.id)
     const active = pid === null ? level.filter((n) => !col.sunk.has(n.id)) : level
-    const tail = pid === null ? level.filter((n) => col.sunk.has(n.id)) : []
     const i = ref === null ? 0 : active.findIndex((n) => n.id === ref)
     const idx = i < 0 ? active.length : ref !== null && after ? i + 1 : i
     const real = (n: ColNode | undefined) => (n && !n.ghost ? n.id : null)
     return {
       prev: real(active[idx - 1]),
       next: real(active[idx]),
-      order: [...active.slice(0, idx), self, ...active.slice(idx), ...tail],
+      order: [...active.slice(0, idx), self, ...active.slice(idx)],
     }
   }
-  const base = { id: drag.id, date, h: 0 }
+  const release = free && isOut()
+  const base = { id: drag.id, date, h: 0, release }
 
   const hit = rows.find((r) => inside(rectOf(r.id), y))
   if (hit && free && !hit.ghost) {
@@ -144,8 +161,11 @@ export function locateDrop({ drag, col, date, tree, box, x, y }: Args): DropPlan
   const min = below?.depth ?? 0
   const max = Math.max(min, above.depth)
   const want = Math.min(max, Math.max(min, Math.floor((x - b.left - 10) / INDENT)))
-  const edge = rectOf(above.id)?.bottom ?? b.top
-  if (below && want === below.depth && below.depth > above.depth && !above.ghost) return line(above.id, below.id, false, edge)
+  const shown = all.filter((r) => !col.sunk.has(rootOf(col, r.id)))
+  const last = below ? shown[shown.findIndex((r) => r.id === below.id) - 1] : shown[shown.length - 1]
+  const edge = rectOf((last ?? above).id)?.bottom ?? b.top
+  if (below && want === below.depth && below.depth > above.depth && !above.ghost)
+    return line(above.id, below.id, false, edge)
   let ref = above.id
   for (let d = above.depth; d > want; d--) ref = col.parent.get(ref) ?? ref
   let pid = col.parent.get(ref) ?? null
@@ -159,6 +179,18 @@ export function locateDrop({ drag, col, date, tree, box, x, y }: Args): DropPlan
 const inside = (r: DOMRect | undefined, y: number) => !!r && y >= r.top && y < r.bottom
 const mid = (r: DOMRect | undefined) => (r ? (r.top + r.bottom) / 2 : 0)
 
+/** 같은 단계에서 이 항목과 연속으로 이어진 항목들 */
+function chainRun(col: Column, id: string): string[] {
+  const level = col.children.get(col.parent.get(id) ?? null) ?? []
+  const tied = (i: number) => i > 0 && i < level.length && level[i].task.after_id === level[i - 1].id
+  const at = level.findIndex((n) => n.id === id)
+  let a = at
+  let z = at
+  while (tied(a)) a--
+  while (tied(z + 1)) z++
+  return level.slice(a, z + 1).map((n) => n.id)
+}
+
 function rootOf(col: Column, id: string): string {
   let cur = id
   for (let p = col.parent.get(cur); p; p = col.parent.get(cur)) cur = p
@@ -169,25 +201,29 @@ function rootOf(col: Column, id: string): string {
 export function applyDrop(p: DropPlan, tree: Tree, actions: Actions) {
   const task = tree.byId.get(p.id)
   if (!task) return
-  const ghost = p.order.find((n) => n.id === p.id)?.ghost
-  if (ghost) {
-    writeOrder(p.order, p.date, p.id, actions)
-    if (p.date && ghost.sort !== p.order.findIndex((n) => n.id === p.id))
-      actions.setGhostSort(task, p.date, p.order.findIndex((n) => n.id === p.id))
-    return
+  const sorts = placeSorts(
+    p.order.map((n) => ({ id: n.id, sort: nodeSort(n) })),
+    p.id,
+  )
+  for (const n of p.order) {
+    const v = sorts.get(n.id)
+    if (v === undefined || (n.id === p.id && !n.ghost)) continue
+    if (n.ghost) {
+      if (p.date) actions.setGhostSort(n.task, p.date, v)
+    } else actions.setSort(n.task, v)
   }
+  if (p.order.some((n) => n.id === p.id && n.ghost)) return
+
   const moved = task.scheduled_date !== p.date
-  const at = p.order.findIndex((n) => n.id === p.id)
-  const sort = at >= 0 ? at : endSort()
+  const sort = sorts.get(p.id) ?? endSort()
   if (moved) actions.moveTask(task, p.date, undefined, sort)
-  writeOrder(p.order, p.date, p.id, actions)
 
   const links = linkChanges([...tree.byId.values()], {
     id: p.id,
     mode: p.mode,
     prev: p.prev,
     next: p.next,
-    keep: moved && p.parent === undefined,
+    release: p.release,
   })
   const patch: Partial<Pick<Task, 'sort_order' | 'parent_id' | 'after_id'>> = {}
   if (!moved && task.sort_order !== sort) patch.sort_order = sort
@@ -202,13 +238,3 @@ export function applyDrop(p: DropPlan, tree: Tree, actions: Actions) {
   if (Object.keys(patch).length) actions.patchTask(p.id, patch)
   for (const [id, after] of links) if (id !== p.id) actions.patchTask(id, { after_id: after })
 }
-
-function writeOrder(order: ColNode[], date: string | null, skip: string, actions: Actions) {
-  order.forEach((n, i) => {
-    if (n.id === skip) return
-    if (n.ghost) {
-      if (date && n.ghost.sort !== i) actions.setGhostSort(n.task, date, i)
-    } else if (n.task.sort_order !== i) actions.setSort(n.task, i)
-  })
-}
-

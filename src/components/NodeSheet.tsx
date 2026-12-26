@@ -13,9 +13,6 @@ import {
   type Tree,
 } from '../lib/tree'
 import type { Task } from '../lib/types'
-import { Fragment } from 'react'
-import AddChild from './AddChild'
-import LinkConnector from './LinkConnector'
 import { IconArrowRight, IconCheck, IconChevronLeft, IconChevronRight, IconInbox, IconX } from './Icons'
 
 interface Props {
@@ -73,7 +70,6 @@ function SheetBody({ task, tasks, tree, stats, today, actions, onOpen, onClose }
   const [customStage, setCustomStage] = useState('')
   const [picking, setPicking] = useState(false)
 
-  const kids = tree.children.get(task.id) ?? []
   const s = stats.get(task.id)
   const parent = task.parent_id ? tree.byId.get(task.parent_id) : undefined
 
@@ -165,7 +161,11 @@ function SheetBody({ task, tasks, tree, stats, today, actions, onOpen, onClose }
               )}
             </div>
           </div>
-          <button onClick={onClose} aria-label="닫기" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg hover:bg-paper">
+          <button
+            onClick={onClose}
+            aria-label="닫기"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg hover:bg-paper"
+          >
             <IconX className="h-5 w-5" />
           </button>
         </div>
@@ -252,64 +252,6 @@ function SheetBody({ task, tasks, tree, stats, today, actions, onOpen, onClose }
           )}
         </div>
 
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-semibold text-sub">세부 계획 {kids.length > 0 && kids.length}</p>
-          </div>
-          {kids.length > 0 && (
-            <ul>
-              {kids.map((k, i) => {
-                const prev = i > 0 ? kids[i - 1] : null
-                const linked = prev !== null && k.after_id === prev.id
-                return (
-                  <Fragment key={k.id}>
-                    {prev && <LinkConnector linked={linked} onToggle={() => actions.setAfter(k, linked ? null : prev.id)} />}
-                    <li className="flex items-center gap-1.5 rounded-lg bg-paper px-2 py-1.5">
-                      <button
-                        onClick={() => actions.toggleDone(k)}
-                        aria-label="완료"
-                        className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${
-                          k.status === 'done' ? 'border-accent bg-accent text-on-accent' : 'border-sub/50'
-                        }`}
-                      >
-                        {k.status === 'done' && <IconCheck className="h-3 w-3" />}
-                      </button>
-                      <button
-                        onClick={() => onOpen(k)}
-                        className={`min-w-0 flex-1 truncate text-left text-sm ${k.status === 'done' ? 'text-sub line-through' : ''}`}
-                      >
-                        {k.title}
-                      </button>
-                      <span className="shrink-0 text-[11px] text-sub">{periodBadge(k, today)}</span>
-                      {kids.length >= 2 && (
-                        <span className="flex shrink-0">
-                          <button
-                            onClick={() => actions.moveKid(kids, i, -1)}
-                            disabled={i === 0}
-                            aria-label="위로"
-                            className="h-7 w-6 text-sub disabled:opacity-25"
-                          >
-                            ▲
-                          </button>
-                          <button
-                            onClick={() => actions.moveKid(kids, i, 1)}
-                            disabled={i === kids.length - 1}
-                            aria-label="아래로"
-                            className="h-7 w-6 text-sub disabled:opacity-25"
-                          >
-                            ▼
-                          </button>
-                        </span>
-                      )}
-                    </li>
-                  </Fragment>
-                )
-              })}
-            </ul>
-          )}
-          <AddChild parent={task} tree={tree} today={today} actions={actions} />
-        </div>
-
         <div className="space-y-1.5">
           <p className="text-xs font-semibold text-sub">상위 계획</p>
           <div className="flex items-center gap-2 rounded-lg bg-paper px-3 py-2 text-sm">
@@ -351,14 +293,19 @@ function SheetBody({ task, tasks, tree, stats, today, actions, onOpen, onClose }
                   </button>
                 </li>
               ))}
-              {candidates.length === 0 && <li className="px-3 py-3 text-sm text-sub">선택할 수 있는 상위 계획이 없습니다.</li>}
+              {candidates.length === 0 && (
+                <li className="px-3 py-3 text-sm text-sub">선택할 수 있는 상위 계획이 없습니다.</li>
+              )}
             </ul>
           )}
         </div>
 
         <div className="flex justify-end gap-2 pt-1">
           {task.status === 'dropped' ? (
-            <button onClick={() => actions.restoreTask(task)} className="flex-1 rounded-lg border border-line py-2.5 text-sm hover:bg-paper">
+            <button
+              onClick={() => actions.restoreTask(task)}
+              className="flex-1 rounded-lg border border-line py-2.5 text-sm hover:bg-paper"
+            >
               되돌리기
             </button>
           ) : (

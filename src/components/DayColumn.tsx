@@ -1,12 +1,15 @@
-import { memo, useMemo, useState } from 'react'
+import { Fragment, memo, useMemo, useState } from 'react'
 import type { Actions } from '../hooks/useAppData'
 import { useRowDrop } from '../hooks/useRowDrop'
-import { buildColumn, type Ghost, type Row } from '../lib/column'
+import { COLUMN_BOX, buildColumn, type Ghost, type Row } from '../lib/column'
 import { monthDay, parseDate, relativeShort, weekdayRel } from '../lib/dates'
 import { setDrag } from '../lib/dnd'
+import { useRecentDrops } from '../lib/drops'
+import { INDENT } from '../lib/place'
 import type { Tree } from '../lib/tree'
 import type { Task } from '../lib/types'
 import { arrowTone } from '../lib/tones'
+import AddChild from './AddChild'
 import { DropLine, DropZones } from './DropHint'
 import { FamilyCard, RowShell } from './Family'
 import { IconArrowRight } from './Icons'
@@ -27,12 +30,16 @@ interface Props {
 
 function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, tones }: Props) {
   const [title, setTitle] = useState('')
+  const [adding, setAdding] = useState<string | null>(null)
+  const { items: recent } = useRecentDrops()
 
   // 지난 날은 완료 항목도 흔적과 함께 자유롭게 정렬, 오늘 이후는 끝난 묶음을 아래로 내림
   const sink = date >= today
   const col = useMemo(() => buildColumn(tasks, ghosts, tree, sink), [tasks, ghosts, tree, sink])
   const { body, drop, handlers } = useRowDrop(col, date, tree, actions)
-  const todo = col.blocks.flatMap((b) => b.rows.filter((x) => !x.ghost && x.task.status === 'todo').map((x) => x.task))
+  const todo = col.blocks.flatMap((b) =>
+    b.rows.filter((x) => !x.ghost && x.task.status === 'todo' && !recent.has(x.id)).map((x) => x.task),
+  )
   const done = tasks.filter((t) => t.status === 'done')
   const dropped = tasks.filter((t) => t.status === 'dropped')
   const total = todo.length + done.length
@@ -80,7 +87,7 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
     <section
       data-date={date}
       {...handlers}
-      className={`flex h-full shrink-0 basis-[84%] snap-center md:w-[min(640px,84vw)] md:basis-[min(640px,84vw)] flex-col rounded-2xl border p-3 transition-colors ${
+      className={`${COLUMN_BOX} ${
         isToday ? 'border-accent/60 bg-accent/5' : 'border-line bg-paper'
       } ${drop ? 'outline-2 outline-accent' : ''}`}
     >
@@ -90,7 +97,7 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
             <span className="text-2xl font-bold leading-none tracking-tight">
               {d.getMonth() + 1}월 {d.getDate()}일
             </span>
-            <span className={`text-sm font-medium ${[0, 6].includes(d.getDay()) ? 'text-danger' : 'text-sub'}`}>
+            <span className={`text-sm font-medium ${d.getDay() === 0 ? 'text-danger' : 'text-sub'}`}>
               {weekdayRel(date, today)}
             </span>
           </div>
@@ -105,10 +112,7 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
         <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-line">
           <div className="h-full rounded-full bg-accent transition-all duration-300" style={{ width: `${pct}%` }} />
         </div>
-        <p className="mt-1 text-xs text-sub">
-          {total === 0 ? '비어 있음' : `${done.length}/${total} 완료`}
-          
-        </p>
+        <p className="mt-1 text-xs text-sub">{total === 0 ? '비어 있음' : `${done.length}/${total} 완료`}</p>
       </header>
 
       <form onSubmit={submit} className="mb-2">
@@ -130,7 +134,7 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
       )}
 
       <div ref={body} data-col-body className="relative min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-0.5">
-        {drop && drop.mode === 'line' && <DropLine y={drop.y} left={drop.left} />}
+        {drop && drop.mode === 'line' && <DropLine y={drop.y} left={drop.left} release={drop.release} />}
         {drop && drop.mode !== 'line' && (
           <div className="absolute right-0 z-20" style={{ top: drop.y, left: drop.left, height: drop.h }}>
             <DropZones mode={drop.mode} />
@@ -144,14 +148,28 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
                   row.ghost ? (
                     ghostRow(row, row.ghost)
                   ) : (
-                    <TaskItem
-                      key={row.id}
-                      row={row}
-                      today={today}
-                      actions={actions}
-                      draggable={!b.sunk}
-                      onOpen={onOpen}
-                    />
+                    <Fragment key={row.id}>
+                      <TaskItem
+                        row={row}
+                        today={today}
+                        actions={actions}
+                        draggable={!b.sunk}
+                        onOpen={onOpen}
+                        onAdd={setAdding}
+                      />
+                      {adding === row.id && (
+                        <li className="py-1.5 pr-2.5" style={{ paddingLeft: 10 + (row.depth + 1) * INDENT }}>
+                          <AddChild
+                            parent={row.task}
+                            tree={tree}
+                            today={today}
+                            actions={actions}
+                            autoFocus
+                            onClose={() => setAdding(null)}
+                          />
+                        </li>
+                      )}
+                    </Fragment>
                   ),
                 )}
               </FamilyCard>

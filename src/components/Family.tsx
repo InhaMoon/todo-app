@@ -3,6 +3,7 @@ import { placeLabel } from '../lib/tree'
 import type { Block, Row } from '../lib/column'
 import { INDENT } from '../lib/place'
 import type { Task } from '../lib/types'
+import LinkArrow from './LinkConnector'
 import { IconTarget } from './Icons'
 
 /** 상위-하위가 붙어 있는 카드 하나 */
@@ -48,7 +49,7 @@ export function BeforeLabel({ task, today }: { task: Task; today: string }) {
         ↓
       </span>
       <span className="min-w-0 truncate">{task.title}</span>
-      <span className="shrink-0 text-[10px]">{placeLabel(task, today)} 다음</span>
+      <span className="shrink-0 text-[10px]">다음 · {placeLabel(task, today)}</span>
     </span>
   )
 }
@@ -57,11 +58,10 @@ export function BeforeLabel({ task, today }: { task: Task; today: string }) {
 export function RowShell({
   row,
   className = '',
-  onUnlink,
   children,
   ...rest
-}: { row: Row; className?: string; onUnlink?: () => void } & ComponentPropsWithoutRef<'li'>) {
-  const gap = row.linked ? 16 : 0
+}: { row: Row; className?: string } & ComponentPropsWithoutRef<'li'>) {
+  const gap = row.linked ? 8 : 0
   const line = 'pointer-events-none absolute border-accent/40'
   return (
     <li
@@ -83,27 +83,7 @@ export function RowShell({
           )}
         </>
       )}
-      {row.linked && (
-        <button
-          onClick={onUnlink}
-          disabled={!onUnlink}
-          title={onUnlink ? '이어서 하기 해제' : undefined}
-          aria-label="이어진 계획"
-          className="absolute top-0 flex h-5 w-6 items-center justify-center text-accent"
-          style={{ left: 10 + row.depth * INDENT }}
-        >
-          <svg viewBox="0 0 12 20" className="h-5 w-3" aria-hidden="true">
-            <path
-              d="M6 1v16M2 13l4 4.5L10 13"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        </button>
-      )}
+      {row.linked && <LinkArrow className="absolute top-0.5" style={{ left: 17 + row.depth * INDENT }} />}
       {children}
     </li>
   )

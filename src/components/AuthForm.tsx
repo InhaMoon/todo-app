@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import Logo from './Logo'
 import { supabase } from '../lib/supabase'
 
 export default function AuthForm() {
@@ -26,6 +27,7 @@ export default function AuthForm() {
   return (
     <main className="min-h-screen flex items-center justify-center bg-paper text-ink p-4">
       <form onSubmit={submit} className="w-full max-w-sm space-y-4 rounded-xl bg-card border border-line p-6">
+        <Logo />
         <h1 className="text-2xl font-bold">{mode === 'signin' ? '로그인' : '회원가입'}</h1>
         <input
           type="email"

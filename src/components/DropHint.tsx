@@ -1,11 +1,13 @@
 /** 끌어 놓을 자리 표시: 줄(순서) 또는 하위/연속 선택 */
-export function DropLine({ y, left }: { y: number; left: number }) {
+export function DropLine({ y, left, release }: { y: number; left: number; release?: boolean }) {
   return (
     <div
       aria-hidden
       className="pointer-events-none absolute right-0 z-20 h-1 rounded-full bg-accent"
       style={{ top: y, left }}
-    />
+    >
+      {release && <ReleaseBadge />}
+    </div>
   )
 }
 
@@ -19,5 +21,13 @@ export function DropZones({ mode }: { mode: 'nest' | 'link' }) {
       <span className={cell(mode === 'nest')}>└ 하위로 넣기</span>
       <span className={cell(mode === 'link')}>↓ 이어서 하기</span>
     </div>
+  )
+}
+
+export function ReleaseBadge() {
+  return (
+    <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full bg-accent px-3 py-1 text-xs font-bold text-on-accent">
+      연속 해제
+    </span>
   )
 }

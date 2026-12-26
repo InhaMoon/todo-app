@@ -2,6 +2,10 @@ import { chainOrder } from './chain'
 import type { Tree } from './tree'
 import type { Task, TaskEvent } from './types'
 
+/** 날짜 칸의 크기와 모양 (빈 자리 표시도 같은 크기) */
+export const COLUMN_BOX =
+  'flex h-full shrink-0 min-w-0 basis-[84%] snap-center flex-col rounded-2xl border p-3 transition-colors md:w-[min(512px,84vw)] md:basis-[min(512px,84vw)]'
+
 export interface Ghost {
   task: Task
   to: string

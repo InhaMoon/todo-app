@@ -9,14 +9,22 @@ interface Props {
   today: string
   actions: Actions
   autoFocus?: boolean
-  onAdded?: () => void
+  onClose?: () => void
 }
 
-const CHILD_LABEL: Record<Scale, string> = { day: '할 일', week: '주간 계획', month: '월간 계획', year: '연간 목표', life: '인생 목표' }
+const CHILD_LABEL: Record<Scale, string> = {
+  day: '할 일',
+  week: '주간 계획',
+  month: '월간 계획',
+  year: '연간 목표',
+  life: '인생 목표',
+}
 
 /** 상위 계획 아래에 하위 계획을 바로 추가하는 한 줄 입력 */
-export default function AddChild({ parent, tree, today, actions, autoFocus, onAdded }: Props) {
-  const choices = SCALES.filter((s) => (parent.scale === 'day' ? s === 'day' : SCALE_RANK[s] < SCALE_RANK[parent.scale]))
+export default function AddChild({ parent, tree, today, actions, autoFocus, onClose }: Props) {
+  const choices = SCALES.filter((s) =>
+    parent.scale === 'day' ? s === 'day' : SCALE_RANK[s] < SCALE_RANK[parent.scale],
+  )
   const [scale, setScale] = useState<Scale>(LOWER_SCALE[parent.scale])
   const [title, setTitle] = useState('')
 
@@ -32,7 +40,6 @@ export default function AddChild({ parent, tree, today, actions, autoFocus, onAd
       ...nextChildMeta(tree, parent),
     })
     setTitle('')
-    onAdded?.()
   }
 
   return (
@@ -55,6 +62,15 @@ export default function AddChild({ parent, tree, today, actions, autoFocus, onAd
       )}
       <input
         autoFocus={autoFocus}
+        onBlur={(e) => {
+          if (!title.trim() && !e.currentTarget.form?.contains(e.relatedTarget as Node | null)) onClose?.()
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && !e.nativeEvent.isComposing) {
+            e.stopPropagation()
+            onClose?.()
+          }
+        }}
         value={title}
         onChange={(e) => setTitle(e.target.value)}
         placeholder={`+ ${CHILD_LABEL[scale]} 추가 (Enter)`}

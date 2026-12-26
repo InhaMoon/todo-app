@@ -6,12 +6,17 @@ import { TONE_COUNT } from '../lib/tones'
 import type { Stat, Tree } from '../lib/tree'
 import type { Task, TaskEvent } from '../lib/types'
 import DayColumn from './DayColumn'
+import { COLUMN_BOX } from '../lib/column'
+import { useRecentDrops } from '../lib/drops'
 import GoalsStrip from './GoalsStrip'
 import RolloverArrows, { type RolloverLink } from './RolloverArrows'
 import { IconChevronLeft, IconChevronRight } from './Icons'
 
 const EMPTY_TASKS: Task[] = []
 const EMPTY_GHOSTS: Ghost[] = []
+
+/** 보고 있는 날짜에서 이만큼 떨어진 칸까지만 내용을 그린다 */
+const NEAR = 4
 
 interface Props {
   tasks: Task[]
@@ -87,6 +92,7 @@ export default function TodayView({ tasks, events, tree, stats, today, actions, 
     return { ghostsByDate: g, links: out, tones: tone }
   }, [events, byId])
 
+  const { items: recent } = useRecentDrops()
   const wrap = useRef<HTMLDivElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const strip = useRef<HTMLDivElement>(null)
@@ -146,10 +152,11 @@ export default function TodayView({ tasks, events, tree, stats, today, actions, 
   const onJump = useCallback((date: string) => scrollToDate(date, true), [scrollToDate])
 
   const stat = (d: string) => {
-    const list = (byDate.get(d) ?? []).filter((t) => t.status !== 'dropped')
+    const list = (byDate.get(d) ?? []).filter((t) => t.status !== 'dropped' && !recent.has(t.id))
     return { done: list.filter((t) => t.status === 'done').length, total: list.length }
   }
 
+  const focusAt = days.indexOf(focus)
   const trio = [addDays(focus, -1), focus, addDays(focus, 1)]
 
   return (
@@ -202,7 +209,9 @@ export default function TodayView({ tasks, events, tree, stats, today, actions, 
                   {weekdayKo(d)}
                 </span>
                 <span className="text-sm font-semibold leading-tight">{d.slice(8).replace(/^0/, '')}</span>
-                <span className={`mt-0.5 h-1 w-5 overflow-hidden rounded-full ${isFocus ? 'bg-on-accent/30' : 'bg-line'}`}>
+                <span
+                  className={`mt-0.5 h-1 w-5 overflow-hidden rounded-full ${isFocus ? 'bg-on-accent/30' : 'bg-line'}`}
+                >
                   <span
                     className={`block h-full ${isFocus ? 'bg-on-accent' : 'bg-accent'}`}
                     style={{ width: s.total ? `${(s.done / s.total) * 100}%` : '0%' }}
@@ -221,7 +230,11 @@ export default function TodayView({ tasks, events, tree, stats, today, actions, 
         </button>
         <button
           onClick={() => scrollToDate(today, true)}
-          className="shrink-0 rounded-lg border border-line px-2 py-1.5 text-xs hover:bg-card"
+          className={`ml-1 shrink-0 rounded-full border-2 border-accent px-4 py-2 text-sm font-bold transition-colors ${
+            focus === today
+              ? 'text-accent hover:bg-accent/10'
+              : 'bg-accent text-on-accent shadow-md hover:bg-accent-hover'
+          }`}
         >
           오늘
         </button>
@@ -230,27 +243,31 @@ export default function TodayView({ tasks, events, tree, stats, today, actions, 
       <GoalsStrip tasks={tasks} focus={focus} stats={stats} actions={actions} onOpen={onOpen} />
 
       <div ref={wrap} className="relative min-h-0 flex-1 overflow-hidden">
-      <div
-        ref={scroller}
-        onScroll={onScroll}
-        className="flex h-full snap-x snap-mandatory gap-5 overflow-x-auto px-3 py-3 md:gap-7 md:px-5"
-      >
-        {days.map((d) => (
-          <DayColumn
-            key={d}
-            date={d}
-            today={today}
-            tasks={byDate.get(d) ?? EMPTY_TASKS}
-            ghosts={ghostsByDate.get(d) ?? EMPTY_GHOSTS}
-            tree={tree}
-            actions={actions}
-            onOpen={onOpen}
-            onJump={onJump}
-            tones={tones}
-          />
-        ))}
-      </div>
-      <RolloverArrows boxRef={wrap} links={links} />
+        <div
+          ref={scroller}
+          onScroll={onScroll}
+          className="flex h-full snap-x snap-mandatory gap-5 overflow-x-auto px-3 py-3 md:gap-12 md:px-5"
+        >
+          {days.map((d, i) => {
+            if (Math.abs(i - focusAt) > NEAR)
+              return <section key={d} data-date={d} className={`${COLUMN_BOX} border-line bg-paper`} />
+            return (
+              <DayColumn
+                key={d}
+                date={d}
+                today={today}
+                tasks={byDate.get(d) ?? EMPTY_TASKS}
+                ghosts={ghostsByDate.get(d) ?? EMPTY_GHOSTS}
+                tree={tree}
+                actions={actions}
+                onOpen={onOpen}
+                onJump={onJump}
+                tones={tones}
+              />
+            )
+          })}
+        </div>
+        <RolloverArrows boxRef={wrap} links={links} />
       </div>
     </div>
   )

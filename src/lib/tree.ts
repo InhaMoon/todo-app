@@ -172,19 +172,6 @@ export function descendants(tree: Tree, id: string): Set<string> {
   return out
 }
 
-/** 상위 계획 경로 (가까운 상위부터 최대 n개) 를 "A › B" 로 */
-export function breadcrumb(tree: Tree, t: Task, max = 2): string | null {
-  const names: string[] = []
-  let cur = t.parent_id ? tree.byId.get(t.parent_id) : undefined
-  let guard = 0
-  while (cur && guard++ < 10) {
-    names.unshift(cur.title)
-    cur = cur.parent_id ? tree.byId.get(cur.parent_id) : undefined
-  }
-  if (names.length === 0) return null
-  return names.slice(-max).join(' › ')
-}
-
 /** 하위 계획을 새로 만들 때의 기본 기간 */
 export function defaultKey(scale: Scale, parent: Task | undefined, today: string): string | null {
   if (scale === 'day') {
@@ -214,11 +201,6 @@ export function defaultKey(scale: Scale, parent: Task | undefined, today: string
   }
   if (parent?.scale === 'year' && pk) return pk
   return yearStart(today)
-}
-
-/** 하위 계획이 "순서대로 진행" 상태인지 (각 항목의 선행이 바로 앞 항목) */
-export function isSequential(kids: Task[]): boolean {
-  return kids.length >= 2 && kids.slice(1).every((k, i) => k.after_id === kids[i].id)
 }
 
 /** 새 하위 계획이 들어갈 순번과 (순서대로 진행 중이면) 선행 항목 */

@@ -36,8 +36,8 @@ export interface Move {
   /** 놓인 자리의 바로 앞/뒤 항목 */
   prev: string | null
   next: string | null
-  /** 다른 날짜로 옮길 때는 기존 연결을 유지 */
-  keep: boolean
+  /** 묶음 밖으로 끌어냄 → 제자리 옆이라도 연결을 푼다 */
+  release: boolean
 }
 
 /** 이동 결과로 바뀌는 "앞 계획" 연결들. 빠져나온 자리는 앞뒤를 다시 이어 준다 */
@@ -60,7 +60,8 @@ export function linkChanges(tasks: Task[], m: Move): Map<string, string | null> 
   if (m.mode === 'link' && m.prev) joinAfter(m.prev)
   else if (m.mode === 'nest') detach()
   else if (m.prev && m.next && orig.get(m.next) === m.prev) joinAfter(m.prev)
-  else if (!m.keep) {
+  else if (m.release) detach()
+  else {
     const okPrev = mine === null || mine === m.prev
     const okNext = followers.length === 0 || followers.some((f) => f.id === m.next)
     if (!okPrev || !okNext) detach()

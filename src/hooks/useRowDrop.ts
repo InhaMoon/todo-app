@@ -23,7 +23,8 @@ export function useRowDrop(col: Column, date: string | null, tree: Tree, actions
       e.preventDefault()
       e.dataTransfer.dropEffect = 'move'
       if (p === 'self') return setDrop(null)
-      if (!drop || drop.y !== p.y || drop.left !== p.left || drop.mode !== p.mode) setDrop(p)
+      if (!drop || drop.y !== p.y || drop.left !== p.left || drop.mode !== p.mode || drop.release !== p.release)
+        setDrop(p)
     },
     onDragLeave: (e: React.DragEvent) => {
       if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDrop(null)

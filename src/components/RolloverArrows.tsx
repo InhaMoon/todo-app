@@ -19,6 +19,8 @@ interface Path {
   cutEnd: boolean
 }
 
+const n = (v: number) => v.toFixed(1)
+
 /** 이월 전(출발 칸의 이월됨 행) → 이월 후(도착 칸의 항목)를 곡선 화살표로 이어 준다 */
 export default function RolloverArrows({
   boxRef,
@@ -62,7 +64,10 @@ export default function RolloverArrows({
         const x2 = (fwd ? rc.left : rc.right) - b.left
         const y1 = ya - b.top
         const y2 = yc - b.top
-        const dx = Math.max(20, Math.abs(x2 - x1) / 2) * (fwd ? 1 : -1)
+        // 양 끝이 수평인 S자 곡선 + 화살촉이 놓일 짧은 수평 구간
+        const dir = fwd ? 1 : -1
+        const end = x2 - 10 * dir
+        const h = (end - x1) * 0.75
         out.push({
           key: l.key,
           x1,
@@ -70,7 +75,7 @@ export default function RolloverArrows({
           tone: l.tone,
           cutStart,
           cutEnd,
-          d: `M${x1.toFixed(1)} ${y1.toFixed(1)} C${(x1 + dx).toFixed(1)} ${y1.toFixed(1)}, ${(x2 - dx * 0.6).toFixed(1)} ${(y2 - (y2 - y1) * 0.45).toFixed(1)}, ${(x2 - (fwd ? 1 : -1)).toFixed(1)} ${y2.toFixed(1)}`,
+          d: `M${n(x1)} ${n(y1)} C${n(x1 + h)} ${n(y1)}, ${n(end - h)} ${n(y2)}, ${n(end)} ${n(y2)} L${n(x2 - dir)} ${n(y2)}`,
         })
       }
       const sig = JSON.stringify(out)

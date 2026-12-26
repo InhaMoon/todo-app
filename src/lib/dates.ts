@@ -43,16 +43,6 @@ export function monthDay(date: string): string {
   return `${d.getMonth() + 1}/${d.getDate()}`
 }
 
-export function relativeLabel(date: string, today: string): string {
-  const n = daysBetween(today, date)
-  if (n === 0) return '오늘'
-  if (n === 1) return '내일'
-  if (n === -1) return '어제'
-  if (n === 2) return '모레'
-  if (n === -2) return '그제'
-  return `${weekdayKo(date)}요일`
-}
-
 /** 출석 날짜 목록으로 연속 일수 계산. 오늘 미출석이면 어제까지의 연속 일수를 반환 */
 export function computeStreak(dates: string[], today: string) {
   const set = new Set(dates)
@@ -92,11 +82,6 @@ export function relativeShort(date: string, today: string): string {
   return n > 0 ? `D+${n}` : `D${n}`
 }
 
-/** 가까우면 상대 표기, 멀면 월/일 */
-export function dateTag(date: string, today: string): string {
-  return Math.abs(daysBetween(today, date)) <= 2 ? relativeShort(date, today) : monthDay(date)
-}
-
 function weekWord(w: number): string {
   if (w === 0) return '이번 주'
   if (w === 1) return '다음 주'
@@ -104,14 +89,6 @@ function weekWord(w: number): string {
   if (w === -1) return '지난주'
   if (w === -2) return '지지난주'
   return w > 0 ? `${w}주 후` : `${-w}주 전`
-}
-
-/** "다음 주 · 3일 후" 형태의 상세 표기 */
-export function relativeDetail(date: string, today: string): string {
-  const n = daysBetween(today, date)
-  const w = daysBetween(weekStart(today), weekStart(date)) / 7
-  const days = n === 0 ? '오늘' : n > 0 ? `${n}일 후` : `${-n}일 전`
-  return `${weekWord(w)} · ${days}`
 }
 
 export function weekRelative(key: string, today: string): string {

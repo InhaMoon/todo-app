@@ -108,10 +108,7 @@ export default function CleanupModal({ initial, today, streak, actions }: Props)
             </button>
           </>
         )}
-        <button
-          onClick={() => void supabase.auth.signOut()}
-          className="text-xs text-sub hover:text-ink"
-        >
+        <button onClick={() => void supabase.auth.signOut()} className="text-xs text-sub hover:text-ink">
           로그아웃
         </button>
       </div>

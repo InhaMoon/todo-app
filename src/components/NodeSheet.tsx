@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { Actions } from '../hooks/useAppData'
+import { addDays } from '../lib/dates'
 import {
   DEFAULT_STAGES,
   SCALE_LABEL,
@@ -15,7 +16,7 @@ import type { Task } from '../lib/types'
 import { Fragment } from 'react'
 import AddChild from './AddChild'
 import LinkConnector from './LinkConnector'
-import { IconCheck, IconChevronLeft, IconChevronRight, IconX } from './Icons'
+import { IconArrowRight, IconCheck, IconChevronLeft, IconChevronRight, IconInbox, IconX } from './Icons'
 
 interface Props {
   taskId: string
@@ -35,6 +36,37 @@ export default function NodeSheet(p: Props) {
 }
 
 const inputCls = 'w-full rounded-lg border border-line bg-paper px-3 py-2.5 text-sm outline-none focus:border-accent'
+
+function FootBtn({
+  label,
+  onClick,
+  on,
+  danger,
+  children,
+}: {
+  label: string
+  onClick: () => void
+  on?: boolean
+  danger?: boolean
+  children: React.ReactNode
+}) {
+  return (
+    <button
+      onClick={onClick}
+      title={label}
+      aria-label={label}
+      className={`flex h-11 w-11 items-center justify-center rounded-lg transition-all active:scale-90 ${
+        on
+          ? 'bg-accent text-on-accent'
+          : danger
+            ? 'bg-paper text-ink/70 hover:bg-danger/10 hover:text-danger'
+            : 'bg-paper text-ink/70 hover:bg-accent/10 hover:text-accent'
+      }`}
+    >
+      {children}
+    </button>
+  )
+}
 
 function SheetBody({ task, tasks, tree, stats, today, actions, onOpen, onClose }: Props & { task: Task }) {
   const [title, setTitle] = useState(task.title)
@@ -61,7 +93,7 @@ function SheetBody({ task, tasks, tree, stats, today, actions, onOpen, onClose }
     const walk = (t: Task, depth: number) => {
       if (seen.has(t.id) || t.id === task.id || desc.has(t.id)) return
       seen.add(t.id)
-      if (SCALE_RANK[t.scale] >= SCALE_RANK[task.scale] && t.scale !== 'day') candidates.push({ t, depth })
+      if (SCALE_RANK[t.scale] >= SCALE_RANK[task.scale]) candidates.push({ t, depth })
       for (const k of tree.children.get(t.id) ?? []) walk(k, depth + 1)
     }
     roots.forEach((r) => walk(r, 0))
@@ -85,6 +117,19 @@ function SheetBody({ task, tasks, tree, stats, today, actions, onOpen, onClose }
         : task.scale === 'year'
           ? task.target_year
           : null
+
+  const day = task.scheduled_date
+  const next =
+    task.scale === 'day'
+      ? { key: day && day >= today ? addDays(day, 1) : today, label: day && day >= today ? '다음 날로' : '오늘로 이월' }
+      : periodKey
+        ? { key: shiftKey(task.scale, periodKey, 1), label: '다음 기간으로 이월' }
+        : null
+
+  const run = (fn: () => void) => {
+    fn()
+    onClose()
+  }
 
   return (
     <div className="fixed inset-0 z-20 flex items-end justify-center bg-black/40 md:items-center" onClick={onClose}>
@@ -181,7 +226,7 @@ function SheetBody({ task, tasks, tree, stats, today, actions, onOpen, onClose }
                     key={st}
                     onClick={() => actions.setPeriod(task, st)}
                     className={`rounded-full px-3 py-1.5 text-sm ${
-                      task.life_stage === st ? 'bg-accent text-white' : 'border border-line hover:bg-paper'
+                      task.life_stage === st ? 'bg-accent text-on-accent' : 'border border-line hover:bg-paper'
                     }`}
                   >
                     {st}
@@ -224,7 +269,7 @@ function SheetBody({ task, tasks, tree, stats, today, actions, onOpen, onClose }
                         onClick={() => actions.toggleDone(k)}
                         aria-label="완료"
                         className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${
-                          k.status === 'done' ? 'border-accent bg-accent text-white' : 'border-sub/50'
+                          k.status === 'done' ? 'border-accent bg-accent text-on-accent' : 'border-sub/50'
                         }`}
                       >
                         {k.status === 'done' && <IconCheck className="h-3 w-3" />}
@@ -311,25 +356,35 @@ function SheetBody({ task, tasks, tree, stats, today, actions, onOpen, onClose }
           )}
         </div>
 
-        <div className="flex gap-2 pt-1">
+        <div className="flex justify-end gap-2 pt-1">
           {task.status === 'dropped' ? (
             <button onClick={() => actions.restoreTask(task)} className="flex-1 rounded-lg border border-line py-2.5 text-sm hover:bg-paper">
               되돌리기
             </button>
           ) : (
-            <button
-              onClick={() => {
-                actions.dropTask(task)
-                onClose()
-              }}
-              className="flex-1 rounded-lg border border-line py-2.5 text-sm text-danger hover:bg-paper"
-            >
-              포기
-            </button>
+            <>
+              <FootBtn
+                label={task.status === 'done' ? '완료 취소' : '완료'}
+                on={task.status === 'done'}
+                onClick={() => run(() => actions.toggleDone(task))}
+              >
+                <IconCheck className="h-5 w-5" />
+              </FootBtn>
+              {next && task.status !== 'done' && (
+                <FootBtn label={next.label} onClick={() => run(() => actions.moveTask(task, next.key))}>
+                  <IconArrowRight className="h-5 w-5" />
+                </FootBtn>
+              )}
+              {task.scale === 'day' && task.scheduled_date && task.status !== 'done' && (
+                <FootBtn label="보류" onClick={() => run(() => actions.moveTask(task, null))}>
+                  <IconInbox className="h-5 w-5" />
+                </FootBtn>
+              )}
+              <FootBtn label="포기" danger onClick={() => run(() => actions.dropTask(task))}>
+                <IconX className="h-5 w-5" />
+              </FootBtn>
+            </>
           )}
-          <button onClick={onClose} className="flex-1 rounded-lg bg-accent py-2.5 text-sm font-semibold text-white hover:bg-accent-hover">
-            완료
-          </button>
         </div>
       </div>
     </div>

@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import type { Actions } from '../hooks/useAppData'
 import { monthStart, weekStart } from '../lib/dates'
+import { linkChanges } from '../lib/chain'
+import { getDrag, setDrag } from '../lib/dnd'
 import type { Stat } from '../lib/tree'
 import type { Task } from '../lib/types'
 import { IconCheck, IconChevronDown } from './Icons'
@@ -16,21 +18,47 @@ interface Props {
 /** 플래너 위에서 이번 주/이번 달 목표를 한눈에 보여주는 접이식 패널 */
 export default function GoalsStrip({ tasks, focus, stats, actions, onOpen }: Props) {
   const [open, setOpen] = useState(false)
+  const [hover, setHover] = useState<string | null>(null)
   const wk = weekStart(focus)
   const mo = monthStart(focus)
   const weekly = tasks.filter((t) => t.scale === 'week' && t.status !== 'dropped' && t.target_week === wk)
   const monthly = tasks.filter((t) => t.scale === 'month' && t.status !== 'dropped' && t.target_month === mo)
   const count = (l: Task[]) => `${l.filter((t) => t.status === 'done').length}/${l.length}`
 
+  /** 할 일을 목표 위에 놓으면 그 목표의 하위가 된다 */
+  const dropInto = (t: Task) => ({
+    onDragOver: (e: React.DragEvent) => {
+      const d = getDrag()
+      if (!d || d.ghost || d.plan || d.id === t.id) return
+      e.preventDefault()
+      setHover(t.id)
+    },
+    onDragLeave: () => setHover(null),
+    onDrop: (e: React.DragEvent) => {
+      e.preventDefault()
+      const d = getDrag()
+      setHover(null)
+      setDrag(null)
+      if (!d) return
+      for (const [id, after] of linkChanges(tasks, { id: d.id, mode: 'nest', prev: null, next: null, keep: false }))
+        actions.patchTask(id, { after_id: after })
+      actions.patchTask(d.id, { parent_id: t.id })
+    },
+  })
+
   const row = (t: Task) => {
     const s = stats.get(t.id)
     return (
-      <li key={t.id} className="flex items-center gap-2 py-1">
+      <li
+        key={t.id}
+        {...dropInto(t)}
+        className={`flex items-center gap-2 rounded-lg px-1 py-1 ${hover === t.id ? 'bg-accent/20 outline-2 outline-accent' : ''}`}
+      >
         <button
           onClick={() => actions.toggleDone(t)}
           aria-label="완료"
           className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${
-            t.status === 'done' ? 'border-accent bg-accent text-white' : 'border-sub/50'
+            t.status === 'done' ? 'border-accent bg-accent text-on-accent' : 'border-sub/50'
           }`}
         >
           {t.status === 'done' && <IconCheck className="h-3 w-3" />}
@@ -52,7 +80,8 @@ export default function GoalsStrip({ tasks, focus, stats, actions, onOpen }: Pro
 
   return (
     <div className="mx-auto w-full border-b border-line px-3 py-1.5 md:max-w-xl">
-      <button onClick={() => setOpen((v) => !v)} className="flex w-full items-center justify-between text-xs text-sub">
+      <button onClick={() => setOpen((v) => !v)}
+        onDragEnter={() => getDrag() && setOpen(true)} className="flex w-full items-center justify-between text-xs text-sub">
         <span>
           이번 주 목표 <b className="text-ink">{count(weekly)}</b> · 이번 달 목표 <b className="text-ink">{count(monthly)}</b>
         </span>

@@ -1,8 +1,13 @@
 import { Fragment, useMemo, useState } from 'react'
 import type { Actions } from '../hooks/useAppData'
 import { addDays, monthStart, weekStart, yearStart } from '../lib/dates'
+import { chainTasks, linkChanges } from '../lib/chain'
+import { getDrag, setDrag } from '../lib/dnd'
+import { endSort } from '../lib/sort'
 import {
   DEFAULT_STAGES,
+  SCALE_RANK,
+  descendants,
   periodBadge,
   shiftKey,
   taskPeriod,
@@ -11,12 +16,19 @@ import {
 } from '../lib/tree'
 import type { Scale, Task } from '../lib/types'
 import AddChild from './AddChild'
+import { DropZones } from './DropHint'
+import { BeforeLabel } from './Family'
 import LinkConnector from './LinkConnector'
 import { IconArrowRight, IconCheck, IconChevronDown, IconPlus } from './Icons'
 
 const NO_KIDS: Task[] = []
 
+type Zone = 'before' | 'after' | 'nest' | 'link'
+
 interface Ctx {
+  drop: { id: string; zone: Zone } | null
+  over: (e: React.DragEvent, t: Task) => void
+  put: (e: React.DragEvent, t: Task) => void
   tree: Tree
   stats: Map<string, Stat>
   today: string
@@ -26,7 +38,7 @@ interface Ctx {
   toggle: (id: string) => void
 }
 
-function NodeRow({ node, ctx, blocked }: { node: Task; ctx: Ctx; blocked?: boolean }) {
+function NodeRow({ node, ctx, before, blocked }: { node: Task; ctx: Ctx; before?: Task; blocked?: boolean }) {
   const { tree, stats, today, actions } = ctx
   const kids = tree.children.get(node.id) ?? NO_KIDS
   const open = !ctx.collapsed.has(node.id)
@@ -35,15 +47,36 @@ function NodeRow({ node, ctx, blocked }: { node: Task; ctx: Ctx; blocked?: boole
   const per = taskPeriod(node)
   const done = node.status === 'done'
   const pct = s && s.total ? (s.done / s.total) * 100 : 0
+  const zone = ctx.drop?.id === node.id ? ctx.drop.zone : null
   const canNext = (node.scale === 'week' || node.scale === 'month' || node.scale === 'year') && per && !done
 
   return (
     <li>
       <div
-        className={`flex items-center gap-1.5 rounded-xl border bg-card px-2 py-2 ${
-          blocked ? 'border-dashed border-line opacity-60' : 'border-line'
+        data-plan-id={node.id}
+        draggable={!done}
+        onDragStart={(e) => {
+          e.stopPropagation()
+          e.dataTransfer.setData('text/plain', node.title)
+          e.dataTransfer.effectAllowed = 'move'
+          setDrag({ id: node.id, date: null, ghost: false, plan: true })
+        }}
+        onDragEnd={() => setDrag(null)}
+        onDragOver={(e) => ctx.over(e, node)}
+        onDrop={(e) => ctx.put(e, node)}
+        className={`relative flex items-center gap-1.5 rounded-xl border bg-card px-2 py-2 ${done ? '' : 'cursor-grab active:cursor-grabbing'} ${
+          blocked ? 'border-dashed border-line' : 'border-line'
         }`}
       >
+        {zone && (zone === 'nest' || zone === 'link') && <DropZones mode={zone} />}
+        {(zone === 'before' || zone === 'after') && (
+          <span
+            aria-hidden
+            className={`pointer-events-none absolute inset-x-0 z-20 h-1 rounded-full bg-accent ${
+              zone === 'before' ? '-top-2' : '-bottom-2'
+            }`}
+          />
+        )}
         {kids.length > 0 ? (
           <button
             onClick={() => ctx.toggle(node.id)}
@@ -59,13 +92,14 @@ function NodeRow({ node, ctx, blocked }: { node: Task; ctx: Ctx; blocked?: boole
           onClick={() => actions.toggleDone(node)}
           aria-label="완료"
           className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 transition-all active:scale-90 ${
-            done ? 'border-accent bg-accent text-white' : 'border-sub/50 hover:border-accent'
+            done ? 'border-accent bg-accent text-on-accent' : 'border-sub/50 hover:border-accent'
           }`}
         >
           {done && <IconCheck className="h-3.5 w-3.5" />}
         </button>
         <button onClick={() => ctx.onOpen(node)} className="min-w-0 flex-1 px-1 text-left">
-          <span className={`block truncate text-[15px] ${done ? 'text-sub line-through' : ''}`}>{node.title}</span>
+          <span className={`block truncate text-[15px] ${done ? 'text-sub line-through' : blocked ? 'text-sub' : ''}`}>{node.title}</span>
+          {before && <BeforeLabel task={before} today={today} />}
           <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px]">
             <span className="rounded-full bg-accent/10 px-2 py-0.5 font-semibold text-accent">
               {periodBadge(node, today)}
@@ -112,7 +146,8 @@ function NodeRow({ node, ctx, blocked }: { node: Task; ctx: Ctx; blocked?: boole
   )
 }
 
-function SiblingList({ list, ctx }: { list: Task[]; ctx: Ctx }) {
+function SiblingList({ list: raw, ctx }: { list: Task[]; ctx: Ctx }) {
+  const list = chainTasks(raw)
   return (
     <ul>
       {list.map((k, i) => {
@@ -125,7 +160,7 @@ function SiblingList({ list, ctx }: { list: Task[]; ctx: Ctx }) {
             {prev && (
               <LinkConnector linked={linked} onToggle={() => ctx.actions.setAfter(k, linked ? null : prev.id)} />
             )}
-            <NodeRow node={k} ctx={ctx} blocked={blocked} />
+            <NodeRow node={k} ctx={ctx} before={blocked && !linked ? pred : undefined} blocked={blocked} />
           </Fragment>
         )
       })}
@@ -198,7 +233,66 @@ export default function PlanView({ tasks, tree, stats, today, actions, onOpen }:
         return pa.localeCompare(pb) || a.sort_order - b.sort_order || a.created_at.localeCompare(b.created_at)
       })
 
+  const [drop, setDrop] = useState<{ id: string; zone: Zone } | null>(null)
+
+  /** 카드 위/아래 끝 = 순서, 가운데 왼쪽 = 하위로, 가운데 오른쪽 = 이어서 */
+  const zoneOf = (e: React.DragEvent, t: Task): { id: string; zone: Zone } | null => {
+    const d = getDrag()
+    const me = d?.plan ? tree.byId.get(d.id) : undefined
+    if (!me || me.id === t.id || descendants(tree, me.id).has(t.id)) return null
+    const r = e.currentTarget.getBoundingClientRect()
+    const f = (e.clientY - r.top) / r.height
+    const fits = (p: Task | undefined) => !p || SCALE_RANK[p.scale] >= SCALE_RANK[me.scale]
+    const up = t.parent_id ? tree.byId.get(t.parent_id) : undefined
+    const openKids = !collapsed.has(t.id) && (tree.children.get(t.id)?.length ?? 0) > 0
+    const zone: Zone = f < 0.25 ? 'before' : f > 0.75 && !openKids ? 'after' : e.clientX < r.left + r.width / 2 ? 'nest' : 'link'
+    if (zone === 'nest') return fits(t) ? { id: t.id, zone } : null
+    if (!fits(up) || (!up && me.scale === 'day')) return null
+    // 최상위에서 단위가 다르면 순서·연속이 없고, 상위에서 빼내는 것만 가능
+    if (!up && me.scale !== t.scale && (zone === 'link' || !me.parent_id)) return null
+    return { id: t.id, zone }
+  }
+
+  const place = (me: Task, t: Task, zone: Zone) => {
+    const rest = (l: Task[]) => chainTasks(l).filter((x) => x.id !== me.id)
+    const parent = zone === 'nest' ? t.id : t.parent_id && tree.byId.has(t.parent_id) ? t.parent_id : null
+    const alone = zone === 'nest' || (!parent && me.scale !== t.scale)
+    const list = alone ? [] : rest(parent ? (tree.children.get(parent) ?? []) : sorted(t.scale))
+    const at = list.findIndex((x) => x.id === t.id) + (zone === 'before' ? 0 : 1)
+    const links = linkChanges(tasks, {
+      id: me.id,
+      mode: alone ? 'nest' : zone === 'link' ? 'link' : 'line',
+      prev: list[at - 1]?.id ?? null,
+      next: list[at]?.id ?? null,
+      keep: false,
+    })
+    list.splice(at, 0, me)
+    list.forEach((x, i) => {
+      if (x.id !== me.id && x.sort_order !== i) actions.setSort(x, i)
+    })
+    actions.patchTask(me.id, {
+      parent_id: parent,
+      sort_order: alone ? endSort() : at,
+      ...(links.has(me.id) ? { after_id: links.get(me.id) ?? null } : {}),
+    })
+    for (const [id, after] of links) if (id !== me.id) actions.patchTask(id, { after_id: after })
+  }
+
   const ctx: Ctx = {
+    drop,
+    over: (e, t) => {
+      const z = zoneOf(e, t)
+      if (z) e.preventDefault()
+      if (z?.id !== drop?.id || z?.zone !== drop?.zone) setDrop(z)
+    },
+    put: (e, t) => {
+      e.preventDefault()
+      const z = zoneOf(e, t)
+      const me = tree.byId.get(getDrag()?.id ?? '')
+      setDrop(null)
+      setDrag(null)
+      if (z && me) place(me, t, z.zone)
+    },
     tree,
     stats,
     today,
@@ -225,7 +319,12 @@ export default function PlanView({ tasks, tree, stats, today, actions, onOpen }:
   const total = roots.length
 
   return (
-    <section className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 py-3">
+    <section
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDrop(null)
+      }}
+      onDragEnd={() => setDrop(null)}
+      className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 py-3">
       <form onSubmit={submit} className="space-y-2 rounded-2xl border border-line bg-card p-3">
         <p className="text-xs font-semibold text-sub">언제까지 이루고 싶나요?</p>
         <div className="flex flex-wrap gap-1.5">
@@ -235,7 +334,7 @@ export default function PlanView({ tasks, tree, stats, today, actions, onOpen }:
               key={o.id}
               onClick={() => setOptId(o.id)}
               className={`rounded-full px-3 py-1.5 text-sm transition-colors ${
-                optId === o.id ? 'bg-accent text-white' : 'border border-line bg-paper text-sub hover:text-ink'
+                optId === o.id ? 'bg-accent text-on-accent' : 'border border-line bg-paper text-sub hover:text-ink'
               }`}
             >
               {o.label}
@@ -250,7 +349,7 @@ export default function PlanView({ tasks, tree, stats, today, actions, onOpen }:
                 key={st}
                 onClick={() => setStage(st)}
                 className={`rounded-full px-3 py-1 text-xs ${
-                  stage === st ? 'bg-ink text-white' : 'border border-line bg-paper text-sub'
+                  stage === st ? 'bg-ink text-paper' : 'border border-line bg-paper text-sub'
                 }`}
               >
                 {st}

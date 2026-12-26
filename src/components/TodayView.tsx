@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Actions } from '../hooks/useAppData'
 import { addDays, dateRange, relativeShort, weekdayKo } from '../lib/dates'
-import { movePath, type ColNode, type Ghost } from '../lib/column'
+import { movePath, type Ghost } from '../lib/column'
+import { TONE_COUNT } from '../lib/tones'
 import type { Stat, Tree } from '../lib/tree'
 import type { Task, TaskEvent } from '../lib/types'
 import DayColumn from './DayColumn'
@@ -61,7 +62,7 @@ export default function TodayView({ tasks, events, tree, stats, today, actions, 
   const byId = useMemo(() => new Map(tasks.map((t) => [t.id, t])), [tasks])
 
   // 이동 이력: 출발 칸에 남는 흔적과, 흔적 → 다음 위치 화살표
-  const { ghostsByDate, links } = useMemo(() => {
+  const { ghostsByDate, links, tones } = useMemo(() => {
     const byTask = new Map<string, TaskEvent[]>()
     for (const e of events) {
       const a = byTask.get(e.task_id)
@@ -70,17 +71,20 @@ export default function TodayView({ tasks, events, tree, stats, today, actions, 
     }
     const g = new Map<string, Ghost[]>()
     const out: RolloverLink[] = []
+    const tone = new Map<string, number>()
     for (const [id, evs] of byTask) {
       const t = byId.get(id)
       if (!t || t.scale !== 'day' || t.status === 'dropped') continue
-      for (const p of movePath(evs, t.scheduled_date)) {
+      const path = movePath(evs, t.scheduled_date)
+      if (path.length) tone.set(id, tone.size % TONE_COUNT)
+      for (const p of path) {
         const arr = g.get(p.from) ?? []
         arr.push({ task: t, to: p.to, sort: p.sort })
         g.set(p.from, arr)
-        out.push({ key: `${id}|${p.from}|${p.to}`, id, from: p.from, to: p.to })
+        out.push({ key: `${id}|${p.from}|${p.to}`, id, from: p.from, to: p.to, tone: tone.get(id) ?? 0 })
       }
     }
-    return { ghostsByDate: g, links: out }
+    return { ghostsByDate: g, links: out, tones: tone }
   }, [events, byId])
 
   const wrap = useRef<HTMLDivElement>(null)
@@ -139,17 +143,6 @@ export default function TodayView({ tasks, events, tree, stats, today, actions, 
     return () => window.removeEventListener('keydown', onKey)
   }, [focus, scrollToDate])
 
-  const onReorder = useCallback(
-    (id: string, date: string, order: ColNode[]) => {
-      order.forEach((n, i) => {
-        if (n.ghost) {
-          if (n.ghost.sort !== i) actions.setGhostSort(n.task, date, i)
-        } else if (n.id === id && n.task.scheduled_date !== date) actions.moveTask(n.task, date, undefined, i)
-        else if (n.task.sort_order !== i) actions.setSort(n.task, i)
-      })
-    },
-    [actions],
-  )
   const onJump = useCallback((date: string) => scrollToDate(date, true), [scrollToDate])
 
   const stat = (d: string) => {
@@ -203,15 +196,15 @@ export default function TodayView({ tasks, events, tree, stats, today, actions, 
                 onClick={() => scrollToDate(d, true)}
                 className={`flex w-10 shrink-0 flex-col items-center rounded-lg py-1 text-center transition-colors ${
                   isMon ? 'ml-1.5' : ''
-                } ${isFocus ? 'bg-accent text-white' : d === today ? 'bg-accent/10 text-accent' : 'hover:bg-card'}`}
+                } ${isFocus ? 'bg-accent text-on-accent' : d === today ? 'bg-accent/10 text-accent' : 'hover:bg-card'}`}
               >
                 <span className={`text-[10px] ${weekdayKo(d) === '일' && !isFocus ? 'text-danger' : 'opacity-80'}`}>
                   {weekdayKo(d)}
                 </span>
                 <span className="text-sm font-semibold leading-tight">{d.slice(8).replace(/^0/, '')}</span>
-                <span className={`mt-0.5 h-1 w-5 overflow-hidden rounded-full ${isFocus ? 'bg-white/30' : 'bg-line'}`}>
+                <span className={`mt-0.5 h-1 w-5 overflow-hidden rounded-full ${isFocus ? 'bg-on-accent/30' : 'bg-line'}`}>
                   <span
-                    className={`block h-full ${isFocus ? 'bg-white' : 'bg-accent'}`}
+                    className={`block h-full ${isFocus ? 'bg-on-accent' : 'bg-accent'}`}
                     style={{ width: s.total ? `${(s.done / s.total) * 100}%` : '0%' }}
                   />
                 </span>
@@ -253,8 +246,7 @@ export default function TodayView({ tasks, events, tree, stats, today, actions, 
             actions={actions}
             onOpen={onOpen}
             onJump={onJump}
-            byId={byId}
-            onReorder={onReorder}
+            tones={tones}
           />
         ))}
       </div>

@@ -1,3 +1,4 @@
+import { chainOrder } from './chain'
 import type { Tree } from './tree'
 import type { Task, TaskEvent } from './types'
 
@@ -16,6 +17,12 @@ export interface ColNode {
 export interface Row extends ColNode {
   depth: number
   last: boolean
+  /** 바로 위 형제에서 이어지는 연속 계획 */
+  linked: boolean
+  /** 앞 계획이 아직 끝나지 않음 */
+  blocked: boolean
+  /** 이 칸에 붙어 있지 않은, 끝나지 않은 앞 계획 */
+  before: Task | null
   /** 바깥 단계별로 세로선이 아래 형제까지 이어지는지 */
   guides: boolean[]
 }
@@ -77,21 +84,40 @@ export function buildColumn(tasks: Task[], ghosts: Ghost[], tree: Tree, sink: bo
     if (a) a.push(n)
     else children.set(pid, [n])
   }
-  for (const a of children.values()) a.sort(byNode)
+  const prevOf = (n: ColNode) => {
+    const p = n.task.after_id ? nodes.get(n.task.after_id) : undefined
+    return p && !!p.ghost === !!n.ghost && p.task.parent_id === n.task.parent_id ? p.id : null
+  }
+  for (const [k, a] of children) {
+    a.sort(byNode)
+    children.set(
+      k,
+      chainOrder(a, (n) => n.id, prevOf),
+    )
+  }
 
   const sunk = new Set<string>()
   const blocks: Block[] = []
-  for (const root of children.get(null) ?? []) {
+  const units: ColNode[][] = []
+  for (const n of children.get(null) ?? []) {
+    const cur = units[units.length - 1]
+    if (cur && prevOf(n) === cur[cur.length - 1].id) cur.push(n)
+    else units.push([n])
+  }
+  for (const unit of units) {
     const rows: Row[] = []
-    const walk = (n: ColNode, depth: number, last: boolean, guides: boolean[]) => {
-      rows.push({ ...n, depth, last, guides })
+    const walk = (n: ColNode, depth: number, last: boolean, linked: boolean, guides: boolean[]) => {
+      const pred = !n.ghost && n.task.status === 'todo' && n.task.after_id ? tree.byId.get(n.task.after_id) : undefined
+      const blocked = pred?.status === 'todo'
+      rows.push({ ...n, depth, last, linked, guides, blocked, before: blocked && !linked ? pred : null })
       const kids = children.get(n.id) ?? []
       const next = depth > 0 ? [...guides, !last] : guides
-      kids.forEach((k, i) => walk(k, depth + 1, i === kids.length - 1, next))
+      kids.forEach((k, i) => walk(k, depth + 1, i === kids.length - 1, i > 0 && prevOf(k) === kids[i - 1].id, next))
     }
-    walk(root, 0, true, [])
+    unit.forEach((n, i) => walk(n, 0, true, i > 0, []))
+    const root = unit[0]
     const isSunk = sink && rows.every((r) => !r.ghost && r.task.status === 'done')
-    if (isSunk) sunk.add(root.id)
+    if (isSunk) unit.forEach((n) => sunk.add(n.id))
     const up = !root.ghost && !isSunk && root.task.parent_id ? tree.byId.get(root.task.parent_id) : undefined
     const label = up && up.status !== 'dropped' ? up : null
     blocks.push({ key: root.id, label, rows, sunk: isSunk })
@@ -99,7 +125,7 @@ export function buildColumn(tasks: Task[], ghosts: Ghost[], tree: Tree, sink: bo
   blocks.sort((a, b) => Number(a.sunk) - Number(b.sunk))
   children.set(
     null,
-    blocks.map((b) => nodes.get(b.key) as ColNode),
+    blocks.flatMap((b) => b.rows.filter((r) => r.depth === 0).map((r) => nodes.get(r.id) as ColNode)),
   )
 
   // 바로 이어지는 같은 상위 계획의 항목은 한 묶음으로 표시

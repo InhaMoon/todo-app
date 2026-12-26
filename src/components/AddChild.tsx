@@ -45,7 +45,7 @@ export default function AddChild({ parent, tree, today, actions, autoFocus, onAd
               key={s}
               onClick={() => setScale(s)}
               className={`rounded-full px-2.5 py-1 text-xs ${
-                scale === s ? 'bg-accent text-white' : 'border border-line bg-card text-sub'
+                scale === s ? 'bg-accent text-on-accent' : 'border border-line bg-card text-sub'
               }`}
             >
               {s === 'day' ? '할 일' : `${SCALE_LABEL[s]}간 계획`}

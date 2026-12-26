@@ -11,6 +11,48 @@
   --color-accent-hover: #3d5846;
   --color-warn: #a65a24;
   --color-danger: #9a3d34;
+  --color-on-accent: #ffffff;
+}
+
+:root {
+  color-scheme: light;
+}
+[data-theme='white'] {
+  --color-paper: #f7f7f8;
+  --color-card: #ffffff;
+  --color-line: #dfe1e5;
+  --color-ink: #1f2328;
+  --color-sub: #6a7079;
+  --color-accent: #1f2328;
+  --color-accent-hover: #3a4048;
+  --color-warn: #c2560c;
+  --color-danger: #c9302c;
+}
+[data-theme='black'] {
+  color-scheme: dark;
+  --color-paper: #0f0f10;
+  --color-card: #1b1b1d;
+  --color-line: #333336;
+  --color-ink: #ededed;
+  --color-sub: #9b9ba1;
+  --color-accent: #ededed;
+  --color-accent-hover: #cfcfcf;
+  --color-warn: #e39a5c;
+  --color-danger: #f0786f;
+  --color-on-accent: #121213;
+}
+[data-theme='neon'] {
+  color-scheme: dark;
+  --color-paper: #0b0716;
+  --color-card: #170f2b;
+  --color-line: #3a2a63;
+  --color-ink: #f1ecff;
+  --color-sub: #a79bcb;
+  --color-accent: #2ef2c0;
+  --color-accent-hover: #7df8da;
+  --color-warn: #ff4fd8;
+  --color-danger: #ff6b81;
+  --color-on-accent: #0b0716;
 }
 
 body {

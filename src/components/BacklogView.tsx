@@ -1,10 +1,13 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { Actions } from '../hooks/useAppData'
+import { useRowDrop } from '../hooks/useRowDrop'
+import { setDrag } from '../lib/dnd'
+import { DropLine, DropZones } from './DropHint'
 import { addDays } from '../lib/dates'
 import { buildColumn } from '../lib/column'
 import type { Tree } from '../lib/tree'
 import type { Task } from '../lib/types'
-import { FamilyCard, RowShell } from './Family'
+import { BeforeLabel, FamilyCard, RowShell } from './Family'
 import { IconArrowRight } from './Icons'
 
 interface Props {
@@ -17,6 +20,8 @@ interface Props {
 
 export default function BacklogView({ tasks, tree, today, actions, onOpen }: Props) {
   const [title, setTitle] = useState('')
+  const col = useMemo(() => buildColumn(tasks, [], tree, false), [tasks, tree])
+  const { body, drop, handlers } = useRowDrop(col, null, tree, actions)
 
   function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -40,32 +45,54 @@ export default function BacklogView({ tasks, tree, today, actions, onOpen }: Pro
           className="w-full rounded-lg border border-dashed border-line bg-transparent px-3 py-2 text-sm outline-none focus:border-accent focus:bg-card"
         />
       </form>
-      <ul className="space-y-1.5">
-        {buildColumn(tasks, [], tree, false).blocks.map((b) => (
-          <FamilyCard key={b.key} block={b} today={today} onOpen={onOpen}>
-            {b.rows.map((row) => (
-              <RowShell key={row.id} row={row} className="flex items-center gap-2">
-                <button onClick={() => onOpen(row.task)} className="min-w-0 flex-1 text-left">
-                  <span className="block text-sm">{row.task.title}</span>
-                </button>
-                <button
-                  onClick={() => actions.moveTask(row.task, today)}
-                  className="flex items-center gap-1 rounded-lg bg-paper px-3 py-2 text-sm text-sub hover:text-accent"
+      <div ref={body} {...handlers} className="relative">
+        {drop && drop.mode === 'line' && <DropLine y={drop.y} left={drop.left} />}
+        {drop && drop.mode !== 'line' && (
+          <div className="absolute right-0 z-20" style={{ top: drop.y, left: drop.left, height: drop.h }}>
+            <DropZones mode={drop.mode} />
+          </div>
+        )}
+        <ul className="space-y-1.5">
+          {col.blocks.map((b) => (
+            <FamilyCard key={b.key} block={b} today={today} onOpen={onOpen}>
+              {b.rows.map((row) => (
+                <RowShell
+                  key={row.id}
+                  row={row}
+                  data-row-id={row.id}
+                  draggable
+                  onUnlink={() => actions.setAfter(row.task, null)}
+                  onDragStart={(e) => {
+                    e.dataTransfer.setData('text/plain', row.task.title)
+                    e.dataTransfer.effectAllowed = 'move'
+                    setDrag({ id: row.id, date: null, ghost: false })
+                  }}
+                  onDragEnd={() => setDrag(null)}
+                  className="flex cursor-grab items-center gap-2 active:cursor-grabbing"
                 >
-                  오늘 <IconArrowRight className="h-3 w-3" />
-                </button>
-                <button
-                  onClick={() => actions.moveTask(row.task, addDays(today, 1))}
-                  className="flex items-center gap-1 rounded-lg bg-paper px-3 py-2 text-sm text-sub hover:text-accent"
-                >
-                  내일 <IconArrowRight className="h-3 w-3" />
-                </button>
-              </RowShell>
-            ))}
-          </FamilyCard>
-        ))}
-        {tasks.length === 0 && <li className="py-6 text-center text-sm text-sub">나중에 할 일이 없습니다.</li>}
-      </ul>
+                  <button onClick={() => onOpen(row.task)} className="min-w-0 flex-1 text-left">
+                    <span className={`block text-sm ${row.blocked ? 'text-sub' : ''}`}>{row.task.title}</span>
+                    {row.before && <BeforeLabel task={row.before} today={today} />}
+                  </button>
+                  <button
+                    onClick={() => actions.moveTask(row.task, today)}
+                    className="flex items-center gap-1 rounded-lg bg-paper px-3 py-2 text-sm text-sub hover:text-accent"
+                  >
+                    오늘 <IconArrowRight className="h-3 w-3" />
+                  </button>
+                  <button
+                    onClick={() => actions.moveTask(row.task, addDays(today, 1))}
+                    className="flex items-center gap-1 rounded-lg bg-paper px-3 py-2 text-sm text-sub hover:text-accent"
+                  >
+                    내일 <IconArrowRight className="h-3 w-3" />
+                  </button>
+                </RowShell>
+              ))}
+            </FamilyCard>
+          ))}
+          {tasks.length === 0 && <li className="py-6 text-center text-sm text-sub">나중에 할 일이 없습니다.</li>}
+        </ul>
+      </div>
     </section>
   )
 }

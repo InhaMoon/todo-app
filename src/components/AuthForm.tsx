@@ -47,7 +47,7 @@ export default function AuthForm() {
         {msg && <p className="text-sm text-warn">{msg}</p>}
         <button
           disabled={busy}
-          className="w-full rounded bg-accent text-white py-2 font-semibold hover:bg-accent-hover disabled:opacity-50"
+          className="w-full rounded bg-accent text-on-accent py-2 font-semibold hover:bg-accent-hover disabled:opacity-50"
         >
           {mode === 'signin' ? '로그인' : '가입하기'}
         </button>

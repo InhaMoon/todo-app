@@ -1,0 +1,72 @@
+import type { Task } from './types'
+
+/** 앞 계획 바로 뒤에 이어지는 계획이 오도록 정렬 (나머지 순서는 유지) */
+export function chainOrder<T>(list: T[], idOf: (x: T) => string, prevOf: (x: T) => string | null): T[] {
+  const ids = new Set(list.map(idOf))
+  const next = new Map<string, T[]>()
+  const heads: T[] = []
+  for (const x of list) {
+    const p = prevOf(x)
+    if (p && p !== idOf(x) && ids.has(p)) next.set(p, [...(next.get(p) ?? []), x])
+    else heads.push(x)
+  }
+  const out: T[] = []
+  const seen = new Set<string>()
+  const walk = (x: T) => {
+    if (seen.has(idOf(x))) return
+    seen.add(idOf(x))
+    out.push(x)
+    next.get(idOf(x))?.forEach(walk)
+  }
+  heads.forEach(walk)
+  list.forEach(walk)
+  return out
+}
+
+export const chainTasks = (list: Task[]) =>
+  chainOrder(
+    list,
+    (t) => t.id,
+    (t) => t.after_id,
+  )
+
+export interface Move {
+  id: string
+  mode: 'line' | 'nest' | 'link'
+  /** 놓인 자리의 바로 앞/뒤 항목 */
+  prev: string | null
+  next: string | null
+  /** 다른 날짜로 옮길 때는 기존 연결을 유지 */
+  keep: boolean
+}
+
+/** 이동 결과로 바뀌는 "앞 계획" 연결들. 빠져나온 자리는 앞뒤를 다시 이어 준다 */
+export function linkChanges(tasks: Task[], m: Move): Map<string, string | null> {
+  const orig = new Map(tasks.map((t) => [t.id, t.after_id]))
+  const cur = new Map(orig)
+  const mine = orig.get(m.id) ?? null
+  const followers = tasks.filter((t) => t.after_id === m.id)
+
+  const detach = () => {
+    for (const f of followers) cur.set(f.id, mine === f.id ? null : mine)
+    cur.set(m.id, null)
+  }
+  const joinAfter = (prev: string) => {
+    detach()
+    for (const [id, after] of cur) if (after === prev && id !== m.id) cur.set(id, m.id)
+    cur.set(m.id, prev)
+  }
+
+  if (m.mode === 'link' && m.prev) joinAfter(m.prev)
+  else if (m.mode === 'nest') detach()
+  else if (m.prev && m.next && orig.get(m.next) === m.prev) joinAfter(m.prev)
+  else if (!m.keep) {
+    const okPrev = mine === null || mine === m.prev
+    const okNext = followers.length === 0 || followers.some((f) => f.id === m.next)
+    if (!okPrev || !okNext) detach()
+  }
+
+  const out = new Map<string, string | null>()
+  for (const [id, after] of cur) if (after !== orig.get(id)) out.set(id, after)
+  return out
+}

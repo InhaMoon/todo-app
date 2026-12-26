@@ -4,7 +4,7 @@ import { addDays } from '../lib/dates'
 import type { Row } from '../lib/column'
 import { setDrag } from '../lib/dnd'
 import type { Task } from '../lib/types'
-import { RowShell } from './Family'
+import { BeforeLabel, RowShell } from './Family'
 import { IconArrowRight, IconCheck, IconInbox, IconX } from './Icons'
 
 interface Props {
@@ -53,6 +53,7 @@ function TaskItem({ row, today, actions, draggable, onOpen }: Props) {
       data-node={date ? `${task.id}@${date}` : undefined}
       data-row-id={task.id}
       draggable={draggable}
+      onUnlink={() => actions.setAfter(task, null)}
       onDragStart={(e) => {
         if (!date) return
         e.dataTransfer.setData('text/plain', task.title)
@@ -67,16 +68,19 @@ function TaskItem({ row, today, actions, draggable, onOpen }: Props) {
           onClick={() => actions.toggleDone(task)}
           aria-label={isDone ? '완료 취소' : '완료'}
           className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 transition-all duration-150 active:scale-90 ${
-            isDone ? 'border-accent bg-accent text-white' : 'border-sub/50 hover:border-accent'
+            isDone ? 'border-accent bg-accent text-on-accent' : 'border-sub/50 hover:border-accent'
           }`}
         >
           {isDone && <IconCheck className="h-3.5 w-3.5" />}
         </button>
 
         <button onClick={() => onOpen(task)} className="min-w-0 flex-1 text-left">
-          <span className={`block break-words text-[15px] leading-snug ${isDone ? 'text-sub line-through' : ''}`}>
+          <span className={`block break-words text-[15px] leading-snug ${
+              isDone ? 'text-sub line-through' : row.blocked ? 'text-sub' : ''
+            }`}>
             {task.title}
           </span>
+          {row.before && <BeforeLabel task={row.before} today={today} />}
         </button>
 
         {!isDone && (

@@ -11,6 +11,7 @@ import {
   apiUpdateTask,
   type TaskPatch,
 } from '../lib/actions'
+import { endSort } from '../lib/sort'
 import type { Scale, Task, TaskEvent } from '../lib/types'
 
 export interface NewNode {
@@ -24,13 +25,6 @@ export interface NewNode {
 
 function eventKey(e: Pick<TaskEvent, 'task_id' | 'from_date' | 'to_date' | 'event_date'>) {
   return `${e.task_id}|${e.from_date}|${e.to_date}|${e.event_date}`
-}
-
-let lastSort = 0
-/** 목록 맨 뒤에 놓이는 순번. 직접 정렬한 항목은 0부터 매겨지므로 항상 그보다 크다 */
-function endSort() {
-  lastSort = Math.max(lastSort + 1, Date.now())
-  return lastSort
 }
 
 export function useAppData(userId: string) {
@@ -312,6 +306,11 @@ export function useAppData(userId: string) {
       enqueue(task.id, () => apiUpdateTask(task.id, patch))
     }
 
+    const patchTask = (id: string, patch: TaskPatch) => {
+      patchLocal(id, patch)
+      enqueue(id, () => apiUpdateTask(id, patch))
+    }
+
     const moveMany = (list: Task[], to: string | null) => {
       for (const t of list) moveTask(t, to)
     }
@@ -321,6 +320,15 @@ export function useAppData(userId: string) {
       enqueue(task.id, async () => {
         await apiUpdateTask(task.id, { status: 'dropped' })
         await apiLogEvent(task.id, 'drop', today, reason)
+      })
+    }
+
+    /** 방금 포기한 항목을 원래 상태(날짜 포함) 그대로 되돌림 */
+    const undoDrop = (task: Task) => {
+      patchLocal(task.id, { status: task.status })
+      enqueue(task.id, async () => {
+        await apiUpdateTask(task.id, { status: task.status })
+        await apiLogEvent(task.id, 'reopen', today)
       })
     }
 
@@ -359,6 +367,8 @@ export function useAppData(userId: string) {
       moveMany,
       dropTask,
       restoreTask,
+      undoDrop,
+      patchTask,
       checkIn,
       saveDayStart,
     }

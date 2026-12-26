@@ -46,7 +46,7 @@ export default function CleanupModal({ initial, today, streak, actions }: Props)
         {initial.length === 0 ? (
           <button
             onClick={() => actions.checkIn('confirm_empty')}
-            className="w-full rounded-xl bg-accent py-3 font-semibold text-white transition-colors hover:bg-accent-hover active:scale-[0.99]"
+            className="w-full rounded-xl bg-accent py-3 font-semibold text-on-accent transition-colors hover:bg-accent-hover active:scale-[0.99]"
           >
             어제 완료 확인
           </button>
@@ -64,7 +64,7 @@ export default function CleanupModal({ initial, today, streak, actions }: Props)
                   <div className="flex gap-2 text-sm">
                     <button
                       onClick={() => handle(t, 'rollover')}
-                      className="flex-1 rounded-lg bg-accent py-1.5 text-white transition-colors hover:bg-accent-hover active:scale-[0.98]"
+                      className="flex-1 rounded-lg bg-accent py-1.5 text-on-accent transition-colors hover:bg-accent-hover active:scale-[0.98]"
                     >
                       오늘로 이월
                     </button>
@@ -88,7 +88,7 @@ export default function CleanupModal({ initial, today, streak, actions }: Props)
                           key={r}
                           onClick={() => setReasons((p) => ({ ...p, [t.id]: p[t.id] === r ? '' : r }))}
                           className={`rounded-full px-2.5 py-1 transition-colors ${
-                            reasons[t.id] === r ? 'bg-warn text-white' : 'border border-line bg-card'
+                            reasons[t.id] === r ? 'bg-warn text-on-accent' : 'border border-line bg-card'
                           }`}
                         >
                           {r}

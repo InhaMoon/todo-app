@@ -1,19 +1,16 @@
-import { memo, useMemo, useRef, useState } from 'react'
+import { memo, useMemo, useState } from 'react'
 import type { Actions } from '../hooks/useAppData'
-import { buildColumn, parentIn, type ColNode, type Ghost, type Row } from '../lib/column'
+import { useRowDrop } from '../hooks/useRowDrop'
+import { buildColumn, type Ghost, type Row } from '../lib/column'
 import { monthDay, parseDate, relativeShort, weekdayRel } from '../lib/dates'
-import { getDrag, setDrag } from '../lib/dnd'
+import { setDrag } from '../lib/dnd'
 import type { Tree } from '../lib/tree'
 import type { Task } from '../lib/types'
+import { arrowTone } from '../lib/tones'
+import { DropLine, DropZones } from './DropHint'
 import { FamilyCard, RowShell } from './Family'
 import { IconArrowRight } from './Icons'
 import TaskItem from './TaskItem'
-
-interface Drop {
-  y: number
-  left: number
-  order: ColNode[]
-}
 
 interface Props {
   date: string
@@ -24,18 +21,17 @@ interface Props {
   actions: Actions
   onOpen: (t: Task) => void
   onJump: (date: string) => void
-  byId: Map<string, Task>
-  onReorder: (taskId: string, date: string, order: ColNode[]) => void
+  /** 할 일별 이월 화살표 색 번호 */
+  tones: Map<string, number>
 }
 
-function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, byId, onReorder }: Props) {
+function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, tones }: Props) {
   const [title, setTitle] = useState('')
-  const [drop, setDrop] = useState<Drop | null>(null)
-  const body = useRef<HTMLDivElement>(null)
 
   // 지난 날은 완료 항목도 흔적과 함께 자유롭게 정렬, 오늘 이후는 끝난 묶음을 아래로 내림
   const sink = date >= today
   const col = useMemo(() => buildColumn(tasks, ghosts, tree, sink), [tasks, ghosts, tree, sink])
+  const { body, drop, handlers } = useRowDrop(col, date, tree, actions)
   const todo = col.blocks.flatMap((b) => b.rows.filter((x) => !x.ghost && x.task.status === 'todo').map((x) => x.task))
   const done = tasks.filter((t) => t.status === 'done')
   const dropped = tasks.filter((t) => t.status === 'dropped')
@@ -51,48 +47,6 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
     if (!t) return
     actions.addTask(t, date)
     setTitle('')
-  }
-
-  /** 마우스 높이로 같은 단계 형제들 사이의 놓을 자리를 찾는다 */
-  function locate(clientY: number): Drop | null {
-    const d = getDrag()
-    const box = body.current
-    const task = d && byId.get(d.id)
-    if (!d || !box || !task) return null
-    if (d.date !== date && (d.ghost || task.status !== 'todo')) return null
-
-    const same = d.date === date
-    const pid = same ? (col.parent.get(d.id) ?? null) : parentIn(col.nodes, task, false)
-    const level = (col.children.get(pid) ?? []).filter((n) => n.id !== d.id)
-    const active = pid === null ? level.filter((n) => !col.sunk.has(n.id)) : level
-    const tail = pid === null ? level.filter((n) => col.sunk.has(n.id)) : []
-    const self: ColNode = (same && col.nodes.get(d.id)) || { id: d.id, task, ghost: null }
-
-    const b = box.getBoundingClientRect()
-    const rect = (id: string) => box.querySelector(`[data-row-id="${id}"]`)?.getBoundingClientRect()
-    const extent = (id: string): { top: number; bottom: number } => {
-      const r = rect(id)
-      let top = r?.top ?? 0
-      let bottom = r?.bottom ?? 0
-      for (const k of col.children.get(id) ?? []) {
-        const e = extent(k.id)
-        top = Math.min(top, e.top)
-        bottom = Math.max(bottom, e.bottom)
-      }
-      return { top, bottom }
-    }
-    const ext = active.map((n) => extent(n.id))
-    let idx = ext.findIndex((e) => clientY < (e.top + e.bottom) / 2)
-    if (idx < 0) idx = active.length
-    const edge =
-      idx < ext.length ? ext[idx].top : idx > 0 ? ext[idx - 1].bottom : pid ? (rect(pid)?.bottom ?? b.top) : b.top
-    let depth = 0
-    for (let p = pid; p; p = col.parent.get(p) ?? null) depth++
-    return {
-      y: Math.max(0, edge - b.top + box.scrollTop - (idx < ext.length ? 3 : 0)),
-      left: depth * 22,
-      order: [...active.slice(0, idx), self, ...active.slice(idx), ...tail],
-    }
   }
 
   const ghostRow = (row: Row, g: Ghost) => (
@@ -114,7 +68,8 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
       <button
         onClick={() => onJump(g.to)}
         aria-label="이동한 날짜로 가기"
-        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-warn text-white active:scale-95"
+        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-on-accent active:scale-95"
+        style={{ background: arrowTone(tones.get(row.id) ?? 0) }}
       >
         <IconArrowRight className="h-4 w-4" />
       </button>
@@ -124,25 +79,8 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
   return (
     <section
       data-date={date}
-      onDragOver={(e) => {
-        const next = locate(e.clientY)
-        if (!next) return
-        e.preventDefault()
-        e.dataTransfer.dropEffect = 'move'
-        if (!drop || drop.y !== next.y || drop.left !== next.left) setDrop(next)
-      }}
-      onDragLeave={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDrop(null)
-      }}
-      onDrop={(e) => {
-        e.preventDefault()
-        const d = getDrag()
-        const at = locate(e.clientY)
-        setDrop(null)
-        setDrag(null)
-        if (d && at) onReorder(d.id, date, at.order)
-      }}
-      className={`flex h-full shrink-0 basis-[84%] snap-center md:w-[320px] md:basis-[320px] flex-col rounded-2xl border p-3 transition-colors ${
+      {...handlers}
+      className={`flex h-full shrink-0 basis-[84%] snap-center md:w-[min(640px,84vw)] md:basis-[min(640px,84vw)] flex-col rounded-2xl border p-3 transition-colors ${
         isToday ? 'border-accent/60 bg-accent/5' : 'border-line bg-paper'
       } ${drop ? 'outline-2 outline-accent' : ''}`}
     >
@@ -158,7 +96,7 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
           </div>
           <span
             className={`shrink-0 rounded-full px-3 py-1.5 text-sm font-bold ${
-              isToday ? 'bg-accent text-white' : 'border border-line bg-card text-ink'
+              isToday ? 'bg-accent text-on-accent' : 'border border-line bg-card text-ink'
             }`}
           >
             {relativeShort(date, today)}
@@ -185,19 +123,18 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
       {isPast && todo.length > 0 && (
         <button
           onClick={() => actions.moveMany(todo, today)}
-          className="mb-2 flex items-center justify-center gap-1.5 rounded-lg bg-accent px-3 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-accent-hover active:scale-[0.99]"
+          className="mb-2 flex items-center justify-center gap-1.5 rounded-lg bg-accent px-3 py-2.5 text-sm font-semibold text-on-accent transition-colors hover:bg-accent-hover active:scale-[0.99]"
         >
           남은 {todo.length}개 오늘로 이월 <IconArrowRight className="h-4 w-4" />
         </button>
       )}
 
       <div ref={body} data-col-body className="relative min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-0.5">
-        {drop && (
-          <div
-            aria-hidden
-            className="pointer-events-none absolute right-0 z-10 h-1 rounded-full bg-accent"
-            style={{ top: drop.y, left: drop.left }}
-          />
+        {drop && drop.mode === 'line' && <DropLine y={drop.y} left={drop.left} />}
+        {drop && drop.mode !== 'line' && (
+          <div className="absolute right-0 z-20" style={{ top: drop.y, left: drop.left, height: drop.h }}>
+            <DropZones mode={drop.mode} />
+          </div>
         )}
         {col.blocks.length > 0 && (
           <ul className="space-y-1.5">

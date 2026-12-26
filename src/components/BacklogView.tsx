@@ -1,64 +1,68 @@
 import { useState } from 'react'
-import { addTask, pullToToday } from '../lib/actions'
+import type { Actions } from '../hooks/useAppData'
+import { addDays } from '../lib/dates'
+import { breadcrumb, type Tree } from '../lib/tree'
 import type { Task } from '../lib/types'
+import { IconArrowRight } from './Icons'
 
 interface Props {
   tasks: Task[]
+  tree: Tree
   today: string
-  reload: () => Promise<void>
+  actions: Actions
+  onOpen: (t: Task) => void
 }
 
-export default function BacklogView({ tasks, today, reload }: Props) {
+export default function BacklogView({ tasks, tree, today, actions, onOpen }: Props) {
   const [title, setTitle] = useState('')
-  const [error, setError] = useState('')
 
-  async function run(fn: () => Promise<void>) {
-    try {
-      setError('')
-      await fn()
-      await reload()
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
-    }
-  }
-
-  async function submit(e: React.FormEvent) {
+  function submit(e: React.FormEvent) {
     e.preventDefault()
     const t = title.trim()
     if (!t) return
+    actions.addTask(t, null)
     setTitle('')
-    await run(() => addTask(t, null))
   }
 
   return (
-    <section className="mx-auto max-w-xl p-4 space-y-4">
-      <h2 className="text-lg font-semibold">백로그 (날짜 미정)</h2>
-      <form onSubmit={submit} className="flex gap-2">
+    <section className="w-full flex-1 space-y-4 overflow-y-auto p-4">
+      <div>
+        <h2 className="text-lg font-semibold">백로그</h2>
+        <p className="text-sm text-sub">날짜가 정해지지 않은 할 일. 보류한 항목도 여기에 모입니다.</p>
+      </div>
+      <form onSubmit={submit}>
         <input
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          placeholder="날짜 없이 할 일 추가"
-          className="flex-1 rounded bg-card border border-line px-3 py-2 outline-none"
+          placeholder="+ 날짜 없이 추가"
+          className="w-full rounded-lg border border-dashed border-line bg-transparent px-3 py-2 text-sm outline-none focus:border-accent focus:bg-card"
         />
-        <button className="rounded bg-accent text-white px-4 font-semibold hover:bg-accent-hover">추가</button>
       </form>
-      {error && <p className="text-sm text-warn">{error}</p>}
-      <ul className="space-y-2">
+      <ul className="space-y-1.5">
         {tasks.map((t) => (
-          <li key={t.id} className="flex items-center gap-3 rounded bg-card border border-line px-3 py-2">
-            <span className="flex-1">{t.title}</span>
+          <li key={t.id} className="flex items-center gap-2 rounded-xl border border-line bg-card px-3 py-2">
+            <button onClick={() => onOpen(t)} className="min-w-0 flex-1 text-left">
+              {breadcrumb(tree, t) && <span className="block truncate text-[11px] text-sub">{breadcrumb(tree, t)}</span>}
+              <span className="block text-sm">{t.title}</span>
+            </button>
             {t.rollover_count > 0 && (
-              <span className="rounded bg-paper px-2 text-xs text-warn">이월 {t.rollover_count}</span>
+              <span className="rounded bg-paper px-1.5 text-[11px] text-warn">↻ {t.rollover_count}</span>
             )}
             <button
-              onClick={() => void run(() => pullToToday(t, today))}
-              className="text-sm text-sub hover:text-ink"
+              onClick={() => actions.moveTask(t, today)}
+              className="flex items-center gap-1 rounded-lg bg-paper px-3 py-2 text-sm text-sub hover:bg-paper hover:text-accent"
             >
-              오늘로
+              오늘 <IconArrowRight className="h-3 w-3" />
+            </button>
+            <button
+              onClick={() => actions.moveTask(t, addDays(today, 1))}
+              className="flex items-center gap-1 rounded-lg bg-paper px-3 py-2 text-sm text-sub hover:bg-paper hover:text-accent"
+            >
+              내일 <IconArrowRight className="h-3 w-3" />
             </button>
           </li>
         ))}
-        {tasks.length === 0 && <li className="text-sub">백로그가 비어 있습니다.</li>}
+        {tasks.length === 0 && <li className="py-6 text-center text-sm text-sub">백로그가 비어 있습니다.</li>}
       </ul>
     </section>
   )

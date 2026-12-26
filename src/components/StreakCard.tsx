@@ -1,0 +1,56 @@
+import { addDays, computeStreak } from '../lib/dates'
+import { IconFlame } from './Icons'
+
+interface Props {
+  checkinDates: string[]
+  today: string
+  done: number
+  total: number
+}
+
+export default function StreakCard({ checkinDates, today, done, total }: Props) {
+  const { streak, checkedToday } = computeStreak(checkinDates, today)
+  const set = new Set(checkinDates)
+  const week = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6))
+  const pct = total ? done / total : 0
+  const R = 13
+  const C = 2 * Math.PI * R
+
+  return (
+    <div className="flex items-center gap-3 rounded-2xl border border-line bg-card px-3 py-1.5">
+      <div className={`flex items-center gap-1 ${checkedToday ? 'text-warn' : 'text-sub'}`}>
+        <IconFlame />
+        <span className="text-lg font-bold leading-none">{streak}</span>
+      </div>
+      <div className="flex gap-1" title="최근 7일 출석">
+        {week.map((d) => (
+          <span
+            key={d}
+            className={`h-2.5 w-2.5 rounded-full ${
+              set.has(d) ? 'bg-accent' : d === today ? 'border border-accent' : 'bg-line'
+            }`}
+          />
+        ))}
+      </div>
+      <div className="relative h-8 w-8" title={`오늘 ${done}/${total}`}>
+        <svg viewBox="0 0 32 32" className="h-8 w-8 -rotate-90">
+          <circle cx="16" cy="16" r={R} fill="none" strokeWidth="3" className="stroke-line" />
+          <circle
+            cx="16"
+            cy="16"
+            r={R}
+            fill="none"
+            strokeWidth="3"
+            strokeLinecap="round"
+            className="stroke-accent transition-all duration-300"
+            strokeDasharray={C}
+            strokeDashoffset={C * (1 - pct)}
+          />
+        </svg>
+        <span className="absolute inset-0 flex items-center justify-center text-[10px] font-semibold">
+          {total ? Math.round(pct * 100) : 0}
+        </span>
+      </div>
+    </div>
+  )
+}

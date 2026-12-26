@@ -1,59 +1,87 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
-import { saveDayStart } from '../lib/actions'
 import { computeStreak } from '../lib/dates'
 import { useAppData } from '../hooks/useAppData'
+import { buildTree, computeStats } from '../lib/tree'
 import TodayView from './TodayView'
-import CleanupModal from './CleanupModal'
+import PlanView from './PlanView'
+import NodeSheet from './NodeSheet'
 import BacklogView from './BacklogView'
+import CleanupModal from './CleanupModal'
+import StreakCard from './StreakCard'
 
 export default function Main({ userId, email }: { userId: string; email: string }) {
-  const d = useAppData()
+  const d = useAppData(userId)
   const [showSettings, setShowSettings] = useState(false)
-  const [tab, setTab] = useState<'today' | 'backlog'>('today')
+  const [tab, setTab] = useState<'planner' | 'plan' | 'backlog'>('planner')
+  const [sheetId, setSheetId] = useState<string | null>(null)
   const { streak, checkedToday } = computeStreak(d.checkinDates, d.today)
 
-  async function changeDayStart(h: number) {
-    await saveDayStart(userId, h)
-    await d.reload()
-  }
+  const tree = useMemo(() => buildTree(d.tasks), [d.tasks])
+  const stats = useMemo(() => computeStats(tree), [tree])
+  const openNode = (t: { id: string }) => setSheetId(t.id)
+
+  const backlog = useMemo(
+    () => d.tasks.filter((t) => t.scale === 'day' && t.status === 'todo' && !t.scheduled_date),
+    [d.tasks],
+  )
+  const overdue = useMemo(
+    () => d.tasks.filter((t) => t.scale === 'day' && t.status === 'todo' && t.scheduled_date && t.scheduled_date < d.today),
+    [d.tasks, d.today],
+  )
+  const todayList = useMemo(
+    () => d.tasks.filter((t) => t.scale === 'day' && t.scheduled_date === d.today && t.status !== 'dropped'),
+    [d.tasks, d.today],
+  )
+  const todayDone = todayList.filter((t) => t.status === 'done').length
 
   return (
-    <div className="min-h-screen bg-paper text-ink">
-      <header className="flex items-center justify-between border-b border-line px-4 py-3">
-        <div className="flex items-center gap-3">
+    <div className="mx-auto flex h-dvh w-full max-w-[480px] flex-col bg-paper text-ink shadow-[0_0_0_1px_var(--color-line)]">
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-2">
+        <div className="flex items-center gap-4">
           <span className="text-lg font-bold">Todo</span>
-          <span
-            className={`rounded-full px-3 py-1 text-sm ${
-              checkedToday ? 'bg-accent/10 text-accent' : 'bg-warn/10 text-warn'
-            }`}
-          >
-            🔥 {streak}일 · {checkedToday ? '오늘 출석 ✓' : '오늘 출석 전'}
-          </span>
+
         </div>
-        <button onClick={() => setShowSettings((v) => !v)} className="text-sm text-sub hover:text-ink">
-          설정
-        </button>
+        <div className="flex items-center gap-3">
+          <StreakCard
+            checkinDates={d.checkinDates}
+            today={d.today}
+            done={todayDone}
+            total={todayList.length}
+          />
+          <button onClick={() => setShowSettings((v) => !v)} className="text-sm text-sub hover:text-ink">
+            설정
+          </button>
+        </div>
       </header>
 
       {import.meta.env.DEV && (
-        <div className="flex flex-wrap items-center gap-2 border-b border-dashed border-line px-4 py-2 text-xs text-sub">
-          <span>DEBUG 날짜: {d.today} ({d.dayOffset >= 0 ? '+' : ''}{d.dayOffset}일)</span>
-          <button onClick={() => d.setDayOffset(d.dayOffset - 1)} className="rounded bg-paper px-2 py-1 hover:bg-line">◀ 하루 전</button>
-          <button onClick={() => d.setDayOffset(d.dayOffset + 1)} className="rounded bg-paper px-2 py-1 hover:bg-line">하루 후 ▶</button>
-          <button onClick={() => d.setDayOffset(0)} className="rounded bg-paper px-2 py-1 hover:bg-line">오늘로</button>
+        <div className="flex flex-wrap items-center gap-2 border-b border-dashed border-line px-3 py-1.5 text-xs text-sub">
+          <span>
+            DEBUG 날짜: {d.today} ({d.dayOffset >= 0 ? '+' : ''}
+            {d.dayOffset}일)
+          </span>
+          <button onClick={() => d.setDayOffset(d.dayOffset - 1)} className="rounded bg-card border border-line px-2 py-0.5 hover:bg-line">
+            ◀ 하루 전
+          </button>
+          <button onClick={() => d.setDayOffset(d.dayOffset + 1)} className="rounded bg-card border border-line px-2 py-0.5 hover:bg-line">
+            하루 후 ▶
+          </button>
+          <button onClick={() => d.setDayOffset(0)} className="rounded bg-card border border-line px-2 py-0.5 hover:bg-line">
+            오늘로
+          </button>
         </div>
       )}
 
       {showSettings && (
-        <div className="mx-auto max-w-xl space-y-3 border-b border-line p-4 text-sm">
+        <div className="space-y-3 border-b border-line bg-card px-4 py-3 text-sm">
           <div className="text-sub">{email}</div>
           <label className="flex items-center gap-2">
             하루 시작 시각
             <select
               value={d.dayStartHour}
-              onChange={(e) => void changeDayStart(Number(e.target.value))}
-              className="rounded bg-card border border-line px-2 py-1"
+              onChange={(e) => d.actions.saveDayStart(Number(e.target.value))}
+              className="rounded border border-line bg-paper px-2 py-1"
             >
               {Array.from({ length: 24 }, (_, h) => (
                 <option key={h} value={h}>
@@ -62,39 +90,77 @@ export default function Main({ userId, email }: { userId: string; email: string 
               ))}
             </select>
           </label>
-          <button onClick={() => void supabase.auth.signOut()} className="text-danger hover:text-danger">
+          <button onClick={() => void supabase.auth.signOut()} className="text-danger">
             로그아웃
           </button>
         </div>
       )}
 
-      <nav className="mx-auto flex max-w-xl gap-1 px-4 pt-3 text-sm">
-        {(['today', 'backlog'] as const).map((k) => (
+      {d.error && (
+        <div className="flex items-center justify-between bg-warn/10 px-4 py-2 text-sm text-warn">
+          <span>{d.error}</span>
+          <button onClick={d.clearError}>닫기</button>
+        </div>
+      )}
+
+      {!d.ready ? (
+        <div className="flex flex-1 gap-3 overflow-hidden p-3">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="h-full flex-1 animate-pulse rounded-2xl bg-line/60" />
+          ))}
+        </div>
+      ) : tab === 'planner' ? (
+        <TodayView
+          tasks={d.tasks}
+          events={d.events}
+          tree={tree}
+          stats={stats}
+          today={d.today}
+          actions={d.actions}
+          onOpen={openNode}
+        />
+      ) : tab === 'plan' ? (
+        <PlanView tasks={d.tasks} tree={tree} stats={stats} today={d.today} actions={d.actions} onOpen={openNode} />
+      ) : (
+        <BacklogView tasks={backlog} tree={tree} today={d.today} actions={d.actions} onOpen={openNode} />
+      )}
+
+      <nav className="flex border-t border-line bg-card pb-[env(safe-area-inset-bottom)]">
+        {(
+          [
+            ['planner', '플래너'],
+            ['plan', '계획'],
+            ['backlog', `백로그 ${backlog.length}`],
+          ] as const
+        ).map(([k, label]) => (
           <button
             key={k}
             onClick={() => setTab(k)}
-            className={`rounded-full px-4 py-1.5 ${
-              tab === k ? 'bg-accent text-white' : 'text-sub hover:text-ink'
+            className={`flex-1 py-3 text-sm font-medium transition-colors ${
+              tab === k ? 'text-accent' : 'text-sub hover:text-ink'
             }`}
           >
-            {k === 'today' ? '오늘' : `백로그 ${d.backlog.length}`}
+            {label}
+            {tab === k && <span className="mx-auto mt-1 block h-0.5 w-8 rounded bg-accent" />}
           </button>
         ))}
       </nav>
 
-      {d.error && <p className="p-4 text-warn">{d.error}</p>}
-      {d.ready && tab === 'today' && <TodayView tasks={d.todayTasks} dropped={d.droppedTasks} today={d.today} reload={d.reload} />}
-      {d.ready && tab === 'backlog' && (
-        <BacklogView tasks={d.backlog} today={d.today} reload={d.reload} />
-      )}
-      {d.ready && !checkedToday && (
-        <CleanupModal
-          key={d.today}
-          initial={d.overdue}
+      {sheetId && (
+        <NodeSheet
+          taskId={sheetId}
+          tasks={d.tasks}
+          tree={tree}
+          stats={stats}
           today={d.today}
-          streak={streak}
-          onFinished={d.reload}
+          actions={d.actions}
+          onOpen={openNode}
+          onClose={() => setSheetId(null)}
         />
+      )}
+
+      {d.ready && !checkedToday && (
+        <CleanupModal key={d.today} initial={overdue} today={d.today} streak={streak} actions={d.actions} />
       )}
     </div>
   )

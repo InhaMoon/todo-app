@@ -1,4 +1,5 @@
 export type TaskStatus = 'todo' | 'done' | 'dropped'
+export type Scale = 'day' | 'week' | 'month' | 'year' | 'life'
 
 export interface Task {
   id: string
@@ -6,11 +7,26 @@ export interface Task {
   project_id: string | null
   title: string
   status: TaskStatus
+  scale: Scale
   scheduled_date: string | null
   target_week: string | null
   target_month: string | null
+  target_year: string | null
+  life_stage: string | null
+  parent_id: string | null
+  after_id: string | null
+  sort_order: number
   rollover_count: number
   completed_at: string | null
   created_at: string
   updated_at: string
+}
+
+export interface TaskEvent {
+  id: string
+  task_id: string
+  type: string
+  from_date: string | null
+  to_date: string | null
+  event_date: string
 }

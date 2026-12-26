@@ -1,6 +1,31 @@
 @import "tailwindcss";
 
 @theme {
+  --color-paper: #f4f4f4;
+  --color-card: #ffffff;
+  --color-line: #d8d8d8;
+  --color-ink: #141414;
+  --color-sub: #6b6b6b;
+  --color-accent: #141414;
+  --color-accent-hover: #3a3a3a;
+  --color-warn: #2e2e2e;
+  --color-danger: #c0322b;
+  --color-on-accent: #ffffff;
+}
+
+:root {
+  color-scheme: light;
+}
+/* 흑백에서는 화살표를 색 대신 밝기로 구분한다 */
+[data-theme='classic'] {
+  --tone-0: #1a1a1a;
+  --tone-1: #8c8c8c;
+  --tone-2: #4d4d4d;
+  --tone-3: #a6a6a6;
+  --tone-4: #333333;
+  --tone-5: #707070;
+}
+[data-theme='green'] {
   --color-paper: #f4f1ea;
   --color-card: #fdfcf8;
   --color-line: #ddd7ca;
@@ -11,10 +36,6 @@
   --color-warn: #a65a24;
   --color-danger: #9a3d34;
   --color-on-accent: #ffffff;
-}
-
-:root {
-  color-scheme: light;
 }
 [data-theme='white'] {
   --color-paper: #f7f7f8;

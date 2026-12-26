@@ -11,6 +11,7 @@ const STEPS = [
 export const TONE_COUNT = STEPS.length
 
 export function arrowTone(i: number): string {
-  const [l, c, h] = STEPS[i % TONE_COUNT]
-  return `oklch(from var(--color-warn) calc(l + ${l}) calc(c * ${c}) calc(h + ${h}))`
+  const k = i % TONE_COUNT
+  const [l, c, h] = STEPS[k]
+  return `var(--tone-${k}, oklch(from var(--color-warn) calc(l + ${l}) calc(c * ${c}) calc(h + ${h})))`
 }

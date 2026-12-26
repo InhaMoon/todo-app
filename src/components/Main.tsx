@@ -209,7 +209,7 @@ export default function Main({ userId, email }: { userId: string; email: string 
               </label>
               <div className="space-y-2">
                 <p>테마</p>
-                <div className="grid grid-cols-4 gap-2">
+                <div className="grid grid-cols-5 gap-1.5">
                   {THEMES.map((t) => (
                     <button
                       key={t.id}

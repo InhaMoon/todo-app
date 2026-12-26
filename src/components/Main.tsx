@@ -36,8 +36,8 @@ export default function Main({ userId, email }: { userId: string; email: string 
   const todayDone = todayList.filter((t) => t.status === 'done').length
 
   return (
-    <div className="mx-auto flex h-dvh w-full max-w-[480px] flex-col bg-paper text-ink shadow-[0_0_0_1px_var(--color-line)]">
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-2">
+    <div className="flex h-dvh w-full flex-col bg-paper text-ink">
+      <header className="order-[-2] flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-2">
         <div className="flex items-center gap-4">
           <span className="text-lg font-bold">Todo</span>
 
@@ -119,24 +119,28 @@ export default function Main({ userId, email }: { userId: string; email: string 
           actions={d.actions}
           onOpen={openNode}
         />
-      ) : tab === 'plan' ? (
-        <PlanView tasks={d.tasks} tree={tree} stats={stats} today={d.today} actions={d.actions} onOpen={openNode} />
       ) : (
-        <BacklogView tasks={backlog} tree={tree} today={d.today} actions={d.actions} onOpen={openNode} />
+        <div className="mx-auto flex min-h-0 w-full max-w-xl flex-1 flex-col">
+          {tab === 'plan' ? (
+            <PlanView tasks={d.tasks} tree={tree} stats={stats} today={d.today} actions={d.actions} onOpen={openNode} />
+          ) : (
+            <BacklogView tasks={backlog} tree={tree} today={d.today} actions={d.actions} onOpen={openNode} />
+          )}
+        </div>
       )}
 
-      <nav className="flex border-t border-line bg-card pb-[env(safe-area-inset-bottom)]">
+      <nav className="flex border-t border-line bg-card pb-[env(safe-area-inset-bottom)] md:order-[-1] md:justify-center md:gap-2 md:border-b md:border-t-0 md:px-3 md:pb-0">
         {(
           [
             ['planner', '플래너'],
             ['plan', '계획'],
-            ['backlog', `백로그 ${backlog.length}`],
+            ['backlog', `나중에 ${backlog.length}`],
           ] as const
         ).map(([k, label]) => (
           <button
             key={k}
             onClick={() => setTab(k)}
-            className={`flex-1 py-3 text-sm font-medium transition-colors ${
+            className={`flex-1 py-3 text-sm font-medium transition-colors md:flex-none md:px-6 md:py-2 ${
               tab === k ? 'text-accent' : 'text-sub hover:text-ink'
             }`}
           >

@@ -19,6 +19,7 @@ export type TaskPatch = Partial<
     | 'life_stage'
     | 'parent_id'
     | 'after_id'
+    | 'sort_order'
     | 'rollover_count'
     | 'completed_at'
   >

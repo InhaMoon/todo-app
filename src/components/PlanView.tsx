@@ -1,29 +1,19 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { Actions } from '../hooks/useAppData'
-import { dateTag } from '../lib/dates'
+import { addDays, monthStart, weekStart, yearStart } from '../lib/dates'
 import {
   DEFAULT_STAGES,
-  LOWER_SCALE,
-  SCALE_LABEL,
-  defaultKey,
-  periodKeyOf,
-  periodLabel,
+  isSequential,
+  periodBadge,
   shiftKey,
   taskPeriod,
   type Stat,
   type Tree,
 } from '../lib/tree'
 import type { Scale, Task } from '../lib/types'
-import {
-  IconArrowRight,
-  IconCheck,
-  IconChevronDown,
-  IconChevronLeft,
-  IconChevronRight,
-  IconPlus,
-} from './Icons'
+import AddChild from './AddChild'
+import { IconArrowRight, IconCheck, IconChevronDown, IconPlus } from './Icons'
 
-const TABS: Scale[] = ['week', 'month', 'year', 'life']
 const NO_KIDS: Task[] = []
 
 interface Ctx {
@@ -32,44 +22,28 @@ interface Ctx {
   today: string
   actions: Actions
   onOpen: (t: Task) => void
-  expanded: Set<string>
+  collapsed: Set<string>
   toggle: (id: string) => void
-  expand: (id: string) => void
 }
 
-function NodeRow({ node, depth, ctx }: { node: Task; depth: number; ctx: Ctx }) {
+function NodeRow({ node, ctx, step, blocked }: { node: Task; ctx: Ctx; step?: number; blocked?: boolean }) {
   const { tree, stats, today, actions } = ctx
   const kids = tree.children.get(node.id) ?? NO_KIDS
-  const open = ctx.expanded.has(node.id)
+  const seq = isSequential(kids)
+  const open = !ctx.collapsed.has(node.id)
   const [adding, setAdding] = useState(false)
-  const [title, setTitle] = useState('')
   const s = stats.get(node.id)
   const per = taskPeriod(node)
   const done = node.status === 'done'
-  const pred = node.after_id ? tree.byId.get(node.after_id) : undefined
-  const waiting = pred !== undefined && pred.status !== 'done'
-  const childScale = LOWER_SCALE[node.scale]
   const pct = s && s.total ? (s.done / s.total) * 100 : 0
-
-  function submit(e: React.FormEvent) {
-    e.preventDefault()
-    const t = title.trim()
-    if (!t) return
-    actions.addNode({ title: t, scale: childScale, key: defaultKey(childScale, node, today), parent_id: node.id })
-    setTitle('')
-    ctx.expand(node.id)
-  }
-
-  let meta = ''
-  if (node.scale === 'day') meta = per ? dateTag(per, today) : '백로그'
-  else if (node.scale !== 'life' && per) meta = periodLabel(node.scale, per, today).main
-  else if (per) meta = per
+  const canNext = (node.scale === 'week' || node.scale === 'month' || node.scale === 'year') && per && !done
 
   return (
     <li>
       <div
-        style={{ marginLeft: depth * 14 }}
-        className={`flex items-center gap-1.5 rounded-xl border border-line bg-card px-1.5 py-2 ${waiting ? 'opacity-70' : ''}`}
+        className={`flex items-center gap-1.5 rounded-xl border bg-card px-2 py-2 ${
+          blocked ? 'border-dashed border-line opacity-60' : 'border-line'
+        }`}
       >
         {kids.length > 0 ? (
           <button
@@ -80,7 +54,16 @@ function NodeRow({ node, depth, ctx }: { node: Task; depth: number; ctx: Ctx }) 
             <IconChevronDown className={`h-4 w-4 transition-transform ${open ? '' : '-rotate-90'}`} />
           </button>
         ) : (
-          <span className="w-6 shrink-0" />
+          <span className="w-1 shrink-0" />
+        )}
+        {step !== undefined && (
+          <span
+            className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
+              done ? 'bg-accent text-white' : blocked ? 'bg-line text-sub' : 'bg-accent/15 text-accent'
+            }`}
+          >
+            {step + 1}
+          </span>
         )}
         <button
           onClick={() => actions.toggleDone(node)}
@@ -93,15 +76,15 @@ function NodeRow({ node, depth, ctx }: { node: Task; depth: number; ctx: Ctx }) 
         </button>
         <button onClick={() => ctx.onOpen(node)} className="min-w-0 flex-1 px-1 text-left">
           <span className={`block truncate text-[15px] ${done ? 'text-sub line-through' : ''}`}>{node.title}</span>
-          <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-sub">
-            <span className="rounded bg-accent/10 px-1.5 font-semibold text-accent">{SCALE_LABEL[node.scale]}</span>
-            {meta && <span>{meta}</span>}
+          <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+            <span className="rounded-full bg-accent/10 px-2 py-0.5 font-semibold text-accent">
+              {periodBadge(node, today)}
+            </span>
             {s && s.total > 1 && (
-              <span>
+              <span className="text-sub">
                 {s.done}/{s.total}
               </span>
             )}
-            {waiting && pred && <span className="text-warn">← {pred.title} 다음</span>}
             {node.rollover_count > 0 && <span className="font-semibold text-warn">↻ {node.rollover_count}</span>}
           </span>
           {s && s.total > 1 && (
@@ -110,11 +93,11 @@ function NodeRow({ node, depth, ctx }: { node: Task; depth: number; ctx: Ctx }) 
             </span>
           )}
         </button>
-        {node.scale !== 'day' && node.scale !== 'life' && per && !done && (
+        {canNext && (
           <button
             onClick={() => actions.moveTask(node, shiftKey(node.scale, per, 1))}
-            title="다음 기간으로 이월"
-            aria-label="다음 기간으로 이월"
+            title="다음 기간으로 미루기"
+            aria-label="다음 기간으로 미루기"
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-paper text-ink/70 hover:text-accent active:scale-90"
           >
             <IconArrowRight className="h-5 w-5" />
@@ -129,23 +112,27 @@ function NodeRow({ node, depth, ctx }: { node: Task; depth: number; ctx: Ctx }) 
           <IconPlus className="h-5 w-5" />
         </button>
       </div>
-      {adding && (
-        <form onSubmit={submit} style={{ marginLeft: depth * 14 + 28 }} className="mt-1.5">
-          <input
-            autoFocus
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder={`하위 ${SCALE_LABEL[childScale]} 계획 (Enter로 추가)`}
-            className="w-full rounded-lg border border-dashed border-accent bg-card px-3 py-2 text-sm outline-none"
-          />
-        </form>
-      )}
-      {open && kids.length > 0 && (
-        <ul className="mt-1.5 space-y-1.5">
-          {kids.map((k) => (
-            <NodeRow key={k.id} node={k} depth={depth + 1} ctx={ctx} />
-          ))}
-        </ul>
+
+      {(adding || (open && kids.length > 0)) && (
+        <div className="ml-5 mt-1.5 space-y-1.5 border-l-2 border-accent/25 pl-3">
+          {open && kids.length > 0 && seq && (
+            <p className="text-[11px] font-semibold text-accent">↓ 순서대로 진행</p>
+          )}
+          {open && kids.length > 0 && (
+            <ul className="space-y-1.5">
+              {kids.map((k, i) => (
+                <NodeRow
+                  key={k.id}
+                  node={k}
+                  ctx={ctx}
+                  step={seq ? i : undefined}
+                  blocked={seq && i > 0 && kids[i - 1].status !== 'done' && k.status !== 'done'}
+                />
+              ))}
+            </ul>
+          )}
+          {adding && <AddChild parent={node} tree={tree} today={today} actions={actions} autoFocus />}
+        </div>
       )}
     </li>
   )
@@ -160,25 +147,61 @@ interface Props {
   onOpen: (t: Task) => void
 }
 
-export default function PlanView({ tasks, tree, stats, today, actions, onOpen }: Props) {
-  const [scale, setScale] = useState<Scale>('week')
-  const [keys, setKeys] = useState<Record<string, string>>(() => ({
-    week: periodKeyOf('week', today),
-    month: periodKeyOf('month', today),
-    year: periodKeyOf('year', today),
-    life: DEFAULT_STAGES[0],
-  }))
-  const [title, setTitle] = useState('')
-  const [newStage, setNewStage] = useState('')
-  const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
+const SECTIONS: { scale: Scale; title: string }[] = [
+  { scale: 'life', title: '인생 목표' },
+  { scale: 'year', title: '연간 목표' },
+  { scale: 'month', title: '월간 목표' },
+  { scale: 'week', title: '주간 목표' },
+]
 
-  const key = keys[scale]
-  const nodes = tasks
-    .filter((t) => t.scale === scale && t.status !== 'dropped' && taskPeriod(t) === key)
-    .sort((a, b) => a.sort_order - b.sort_order || a.created_at.localeCompare(b.created_at))
+export default function PlanView({ tasks, tree, stats, today, actions, onOpen }: Props) {
+  const opts = useMemo(() => {
+    const w = weekStart(today)
+    const m = monthStart(today)
+    const y = yearStart(today)
+    return [
+      { id: 'w0', label: '이번 주', scale: 'week' as Scale, key: w },
+      { id: 'w1', label: '다음 주', scale: 'week' as Scale, key: addDays(w, 7) },
+      { id: 'm0', label: '이번 달', scale: 'month' as Scale, key: m },
+      { id: 'm1', label: '다음 달', scale: 'month' as Scale, key: shiftKey('month', m, 1) },
+      { id: 'y0', label: '올해', scale: 'year' as Scale, key: y },
+      { id: 'y1', label: '내년', scale: 'year' as Scale, key: shiftKey('year', y, 1) },
+      { id: 'life', label: '평생', scale: 'life' as Scale, key: null as string | null },
+    ]
+  }, [today])
+
+  const [optId, setOptId] = useState('w0')
+  const [stage, setStage] = useState(DEFAULT_STAGES[0])
+  const [title, setTitle] = useState('')
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set())
+
+  const opt = opts.find((o) => o.id === optId) ?? opts[0]
   const stages = Array.from(
     new Set([...DEFAULT_STAGES, ...tasks.map((t) => t.life_stage).filter((x): x is string => !!x)]),
   )
+
+  const roots = useMemo(
+    () =>
+      tasks.filter(
+        (t) =>
+          t.scale !== 'day' &&
+          t.status !== 'dropped' &&
+          (!t.parent_id || !tree.byId.has(t.parent_id) || tree.byId.get(t.parent_id)?.status === 'dropped'),
+      ),
+    [tasks, tree],
+  )
+
+  const sorted = (scale: Scale) =>
+    roots
+      .filter((t) => t.scale === scale)
+      .sort((a, b) => {
+        const d = Number(a.status === 'done') - Number(b.status === 'done')
+        if (d) return d
+        const pa = taskPeriod(a) ?? ''
+        const pb = taskPeriod(b) ?? ''
+        if (scale === 'life') return stages.indexOf(pa) - stages.indexOf(pb) || a.sort_order - b.sort_order
+        return pa.localeCompare(pb) || a.sort_order - b.sort_order || a.created_at.localeCompare(b.created_at)
+      })
 
   const ctx: Ctx = {
     tree,
@@ -186,124 +209,92 @@ export default function PlanView({ tasks, tree, stats, today, actions, onOpen }:
     today,
     actions,
     onOpen,
-    expanded,
+    collapsed,
     toggle: (id) =>
-      setExpanded((prev) => {
+      setCollapsed((prev) => {
         const n = new Set(prev)
         if (n.has(id)) n.delete(id)
         else n.add(id)
         return n
       }),
-    expand: (id) => setExpanded((prev) => new Set(prev).add(id)),
   }
 
   function submit(e: React.FormEvent) {
     e.preventDefault()
     const t = title.trim()
     if (!t) return
-    actions.addNode({ title: t, scale, key })
+    actions.addNode({ title: t, scale: opt.scale, key: opt.scale === 'life' ? stage : opt.key })
     setTitle('')
   }
 
-  const label = scale !== 'life' ? periodLabel(scale, key, today) : null
+  const total = roots.length
 
   return (
-    <section className="flex min-h-0 flex-1 flex-col">
-      <div className="flex gap-1 px-3 pt-3">
-        {TABS.map((sc) => (
-          <button
-            key={sc}
-            onClick={() => setScale(sc)}
-            className={`flex-1 rounded-lg py-2 text-sm font-medium transition-colors ${
-              scale === sc ? 'bg-accent text-white' : 'border border-line bg-card text-sub hover:text-ink'
-            }`}
-          >
-            {SCALE_LABEL[sc]}간
-            {sc === 'life' ? '' : ''}
-          </button>
-        ))}
-      </div>
-
-      <div className="px-3 pt-3">
-        {label ? (
-          <div className="flex items-center justify-between rounded-xl border border-line bg-card px-2 py-1.5">
+    <section className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 py-3">
+      <form onSubmit={submit} className="space-y-2 rounded-2xl border border-line bg-card p-3">
+        <p className="text-xs font-semibold text-sub">언제까지 이루고 싶나요?</p>
+        <div className="flex flex-wrap gap-1.5">
+          {opts.map((o) => (
             <button
-              aria-label="이전"
-              onClick={() => setKeys((k) => ({ ...k, [scale]: shiftKey(scale, key, -1) }))}
-              className="flex h-9 w-9 items-center justify-center rounded-lg hover:bg-paper"
+              type="button"
+              key={o.id}
+              onClick={() => setOptId(o.id)}
+              className={`rounded-full px-3 py-1.5 text-sm transition-colors ${
+                optId === o.id ? 'bg-accent text-white' : 'border border-line bg-paper text-sub hover:text-ink'
+              }`}
             >
-              <IconChevronLeft />
+              {o.label}
             </button>
-            <button
-              onClick={() => setKeys((k) => ({ ...k, [scale]: periodKeyOf(scale, today) }))}
-              className="text-center"
-            >
-              <span className="block text-base font-bold">{label.main}</span>
-              <span className="block text-xs text-sub">{label.rel}</span>
-            </button>
-            <button
-              aria-label="다음"
-              onClick={() => setKeys((k) => ({ ...k, [scale]: shiftKey(scale, key, 1) }))}
-              className="flex h-9 w-9 items-center justify-center rounded-lg hover:bg-paper"
-            >
-              <IconChevronRight />
-            </button>
-          </div>
-        ) : (
-          <div className="space-y-2">
-            <div className="flex flex-wrap gap-1.5">
-              {stages.map((st) => (
-                <button
-                  key={st}
-                  onClick={() => setKeys((k) => ({ ...k, life: st }))}
-                  className={`rounded-full px-3.5 py-1.5 text-sm ${
-                    key === st ? 'bg-ink text-white' : 'border border-line bg-card hover:bg-paper'
-                  }`}
-                >
-                  {st}
-                </button>
-              ))}
-            </div>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault()
-                const v = newStage.trim()
-                if (v) setKeys((k) => ({ ...k, life: v }))
-                setNewStage('')
-              }}
-            >
-              <input
-                value={newStage}
-                onChange={(e) => setNewStage(e.target.value)}
-                placeholder="+ 새 인생 단계 (예: 40대, 은퇴 후)"
-                className="w-full rounded-lg border border-dashed border-line bg-transparent px-3 py-2 text-sm outline-none focus:border-accent focus:bg-card"
-              />
-            </form>
+          ))}
+        </div>
+        {opt.scale === 'life' && (
+          <div className="flex flex-wrap gap-1.5">
+            {stages.map((st) => (
+              <button
+                type="button"
+                key={st}
+                onClick={() => setStage(st)}
+                className={`rounded-full px-3 py-1 text-xs ${
+                  stage === st ? 'bg-ink text-white' : 'border border-line bg-paper text-sub'
+                }`}
+              >
+                {st}
+              </button>
+            ))}
           </div>
         )}
-      </div>
-
-      <form onSubmit={submit} className="px-3 pt-3">
         <input
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          placeholder={`+ ${scale === 'life' ? key : label?.main} 목표 추가`}
-          className="w-full rounded-lg border border-dashed border-line bg-transparent px-3 py-2.5 text-sm outline-none focus:border-accent focus:bg-card"
+          placeholder="목표를 적고 Enter"
+          className="w-full rounded-lg border border-line bg-paper px-3 py-2.5 text-sm outline-none focus:border-accent"
         />
       </form>
 
-      <ul className="min-h-0 flex-1 space-y-1.5 overflow-y-auto px-3 py-3">
-        {nodes.map((n) => (
-          <NodeRow key={n.id} node={n} depth={0} ctx={ctx} />
-        ))}
-        {nodes.length === 0 && (
-          <li className="px-2 py-8 text-center text-sm text-sub">
-            아직 목표가 없습니다. 위 입력창에 추가하세요.
-            <br />
-            목표 오른쪽 <b>+</b>로 하위 계획(주 → 일 등)을 만들면 위계가 이어집니다.
-          </li>
-        )}
-      </ul>
+      {SECTIONS.map(({ scale, title: heading }) => {
+        const list = sorted(scale)
+        if (list.length === 0) return null
+        return (
+          <div key={scale}>
+            <h3 className="mb-1.5 px-1 text-xs font-semibold text-sub">
+              {heading} <span className="font-normal">{list.length}</span>
+            </h3>
+            <ul className="space-y-1.5">
+              {list.map((n) => (
+                <NodeRow key={n.id} node={n} ctx={ctx} />
+              ))}
+            </ul>
+          </div>
+        )
+      })}
+
+      {total === 0 && (
+        <p className="px-2 py-8 text-center text-sm text-sub">
+          아직 목표가 없습니다. 위에서 기간을 고르고 목표를 적어 보세요.
+          <br />
+          목표 오른쪽 <b>+</b>를 누르면 그 아래에 세부 계획을 만들 수 있습니다.
+        </p>
+      )}
     </section>
   )
 }

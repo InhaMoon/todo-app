@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { formatDate, logicalToday } from '../lib/dates'
-import { periodKeyOf, periodPatch, taskPeriod } from '../lib/tree'
+import { isSequential, periodKeyOf, periodPatch, taskPeriod } from '../lib/tree'
 import {
   apiCheckIn,
   apiInsertTask,
@@ -17,6 +17,8 @@ export interface NewNode {
   scale: Scale
   key: string | null
   parent_id?: string | null
+  after_id?: string | null
+  sort_order?: number
 }
 
 function eventKey(e: Pick<TaskEvent, 'task_id' | 'from_date' | 'to_date' | 'event_date'>) {
@@ -183,8 +185,8 @@ export function useAppData(userId: string) {
         scale: p.scale,
         ...pp,
         parent_id: p.parent_id ?? null,
-        after_id: null,
-        sort_order: 0,
+        after_id: p.after_id ?? null,
+        sort_order: p.sort_order ?? 0,
         rollover_count: 0,
         completed_at: null,
         created_at: ts,
@@ -196,7 +198,15 @@ export function useAppData(userId: string) {
         apiInsertTask(
           plain
             ? { id, title: p.title, scheduled_date: p.key }
-            : { id, title: p.title, scale: p.scale, parent_id: p.parent_id ?? null, ...pp },
+            : {
+              id,
+              title: p.title,
+              scale: p.scale,
+              parent_id: p.parent_id ?? null,
+              after_id: p.after_id ?? null,
+              sort_order: p.sort_order ?? 0,
+              ...pp,
+            },
         ),
       )
     }
@@ -256,6 +266,22 @@ export function useAppData(userId: string) {
       })
     }
 
+    const applyOrder = (list: Task[], sequential: boolean) => {
+      list.forEach((k, i) => {
+        const patch: TaskPatch = { sort_order: i, after_id: sequential && i > 0 ? list[i - 1].id : null }
+        patchLocal(k.id, patch)
+        enqueue(k.id, () => apiUpdateTask(k.id, patch))
+      })
+    }
+    const moveKid = (kids: Task[], i: number, dir: -1 | 1) => {
+      const j = i + dir
+      if (j < 0 || j >= kids.length) return
+      const next = kids.slice()
+      ;[next[i], next[j]] = [next[j], next[i]]
+      applyOrder(next, isSequential(kids))
+    }
+    const setSequential = (kids: Task[], on: boolean) => applyOrder(kids, on)
+
     /** 이월 횟수 증가 없이 기간/날짜만 변경 (시트에서 직접 수정할 때) */
     const setPeriod = (task: Task, key: string | null) => {
       const patch: TaskPatch = periodPatch(task.scale, key)
@@ -302,6 +328,8 @@ export function useAppData(userId: string) {
       renameTask,
       setParent,
       setAfter,
+      moveKid,
+      setSequential,
       moveTask,
       setPeriod,
       moveMany,

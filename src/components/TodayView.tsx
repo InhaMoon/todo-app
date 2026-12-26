@@ -5,6 +5,7 @@ import type { Stat, Tree } from '../lib/tree'
 import type { Task, TaskEvent } from '../lib/types'
 import DayColumn, { type Ghost } from './DayColumn'
 import GoalsStrip from './GoalsStrip'
+import RolloverArrows, { type RolloverLink } from './RolloverArrows'
 import { IconChevronLeft, IconChevronRight } from './Icons'
 
 const EMPTY_TASKS: Task[] = []
@@ -80,6 +81,21 @@ export default function TodayView({ tasks, events, tree, stats, today, actions, 
     return { ghostsByDate: g, incoming: inc }
   }, [events, byId])
 
+  const links = useMemo<RolloverLink[]>(() => {
+    const seen = new Set<string>()
+    const out: RolloverLink[] = []
+    for (const e of events) {
+      const t = byId.get(e.task_id)
+      if (!t || t.scale !== 'day' || t.status === 'dropped' || !e.from_date || !e.to_date) continue
+      const key = `${t.id}|${e.from_date}|${e.to_date}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      out.push({ key, id: t.id, from: e.from_date, to: e.to_date })
+    }
+    return out
+  }, [events, byId])
+
+  const wrap = useRef<HTMLDivElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const strip = useRef<HTMLDivElement>(null)
   const raf = useRef(0)
@@ -153,7 +169,7 @@ export default function TodayView({ tasks, events, tree, stats, today, actions, 
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex gap-2 px-3 pt-2">
+      <div className="flex gap-2 px-3 pt-2 md:max-w-xl">
         {trio.map((d) => {
           const s = stat(d)
           const pct = s.total ? s.done / s.total : 0
@@ -177,7 +193,7 @@ export default function TodayView({ tasks, events, tree, stats, today, actions, 
         })}
       </div>
 
-      <div className="flex items-center gap-1 px-2 py-1.5">
+      <div className="flex items-center gap-1 px-2 py-1.5 md:max-w-xl">
         <button
           onClick={() => scrollToDate(addDays(focus, -1), true)}
           aria-label="이전 날"
@@ -230,10 +246,11 @@ export default function TodayView({ tasks, events, tree, stats, today, actions, 
 
       <GoalsStrip tasks={tasks} focus={focus} stats={stats} actions={actions} onOpen={onOpen} />
 
+      <div ref={wrap} className="relative min-h-0 flex-1 overflow-hidden">
       <div
         ref={scroller}
         onScroll={onScroll}
-        className="relative flex min-h-0 flex-1 snap-x snap-mandatory gap-3 overflow-x-auto px-3 py-3"
+        className="flex h-full snap-x snap-mandatory gap-5 overflow-x-auto px-3 py-3 md:gap-7 md:px-5"
       >
         {days.map((d) => (
           <DayColumn
@@ -250,6 +267,8 @@ export default function TodayView({ tasks, events, tree, stats, today, actions, 
             onDropTask={onDropTask}
           />
         ))}
+      </div>
+      <RolloverArrows boxRef={wrap} links={links} />
       </div>
     </div>
   )

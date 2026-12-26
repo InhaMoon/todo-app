@@ -72,7 +72,7 @@ function DayColumn({ date, today, tasks, ghosts, incoming, tree, actions, onOpen
         const id = e.dataTransfer.getData('text/plain')
         if (id) onDropTask(id, date)
       }}
-      className={`flex h-full shrink-0 basis-[88%] snap-center flex-col rounded-2xl border p-3 transition-colors ${
+      className={`flex h-full shrink-0 basis-[84%] snap-center md:w-[320px] md:basis-[320px] flex-col rounded-2xl border p-3 transition-colors ${
         isToday ? 'border-accent/60 bg-accent/5' : 'border-line bg-paper'
       } ${over ? 'outline-2 outline-accent' : ''}`}
     >
@@ -124,13 +124,14 @@ function DayColumn({ date, today, tasks, ghosts, incoming, tree, actions, onOpen
         </button>
       )}
 
-      <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-0.5">
+      <div data-col-body className="min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-0.5">
         {todo.length > 0 && <ul className="space-y-1.5">{todo.map(item)}</ul>}
         {ghosts.length > 0 && (
           <ul className="space-y-1.5">
             {ghosts.map((g) => (
               <li
                 key={g.key}
+                data-node={`${g.task.id}@${date}`}
                 className="flex items-center gap-2 rounded-xl border border-dashed border-warn/50 bg-warn/5 px-2.5 py-2"
               >
                 <span className="min-w-0 flex-1 truncate text-sm text-sub line-through decoration-warn/60">

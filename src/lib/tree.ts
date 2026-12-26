@@ -186,7 +186,15 @@ export function breadcrumb(tree: Tree, t: Task, max = 2): string | null {
 
 /** 하위 계획을 새로 만들 때의 기본 기간 */
 export function defaultKey(scale: Scale, parent: Task | undefined, today: string): string | null {
-  if (scale === 'day') return null
+  if (scale === 'day') {
+    const pk = parent ? taskPeriod(parent) : null
+    if (!parent || !pk) return null
+    if (parent.scale === 'day') return pk
+    if (parent.scale === 'week') return weekStart(today) === pk ? today : pk
+    if (parent.scale === 'month') return monthStart(today) === pk ? today : pk
+    if (parent.scale === 'year') return yearStart(today) === pk ? today : pk
+    return today
+  }
   if (scale === 'life') return parent?.life_stage ?? DEFAULT_STAGES[0]
   const pk = parent ? taskPeriod(parent) : null
   if (scale === 'week') {
@@ -205,4 +213,31 @@ export function defaultKey(scale: Scale, parent: Task | undefined, today: string
   }
   if (parent?.scale === 'year' && pk) return pk
   return yearStart(today)
+}
+
+/** 하위 계획이 "순서대로 진행" 상태인지 (각 항목의 선행이 바로 앞 항목) */
+export function isSequential(kids: Task[]): boolean {
+  return kids.length >= 2 && kids.slice(1).every((k, i) => k.after_id === kids[i].id)
+}
+
+/** 새 하위 계획이 들어갈 순번과 (순서대로 진행 중이면) 선행 항목 */
+export function nextChildMeta(tree: Tree, parent: Task): { sort_order: number; after_id: string | null } {
+  const kids = tree.children.get(parent.id) ?? []
+  const max = kids.reduce((m, k) => Math.max(m, k.sort_order), -1)
+  return {
+    sort_order: Math.max(max + 1, kids.length),
+    after_id: isSequential(kids) ? kids[kids.length - 1].id : null,
+  }
+}
+
+/** 목록 배지용 짧은 기간 표시 (이번 주 / 다음 달 / 2027년 / 청년기 ...) */
+export function periodBadge(t: Task, today: string): string {
+  const k = taskPeriod(t)
+  if (t.scale === 'life') return k ?? '인생'
+  if (!k) return '나중에'
+  const l = periodLabel(t.scale, k, today)
+  if (t.scale === 'day') return k === today ? '오늘' : l.main
+  const near = ['이번 달', '다음 달', '지난달', '올해', '내년', '작년']
+  if (t.scale === 'week') return l.rel
+  return near.includes(l.rel) ? l.rel : l.main
 }

@@ -58,6 +58,7 @@ function TaskItem({ task, today, actions, crumb, origin, onOpen }: Props) {
 
   return (
     <li
+      data-node={date ? `${task.id}@${date}` : undefined}
       draggable={!isDone}
       onDragStart={(e) => {
         e.dataTransfer.setData('text/plain', task.id)
@@ -109,7 +110,7 @@ function TaskItem({ task, today, actions, crumb, origin, onOpen }: Props) {
             >
               <IconArrowRight className="h-5 w-5" />
             </IconBtn>
-            <IconBtn title="보류 (백로그)" onClick={() => actions.moveTask(task, null)}>
+            <IconBtn title="나중에 하기 (날짜 없음)" onClick={() => actions.moveTask(task, null)}>
               <IconInbox className="h-5 w-5" />
             </IconBtn>
             <IconBtn title="포기" tone="danger" onClick={() => actions.dropTask(task)}>

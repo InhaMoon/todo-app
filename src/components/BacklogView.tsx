@@ -27,8 +27,8 @@ export default function BacklogView({ tasks, tree, today, actions, onOpen }: Pro
   return (
     <section className="w-full flex-1 space-y-4 overflow-y-auto p-4">
       <div>
-        <h2 className="text-lg font-semibold">백로그</h2>
-        <p className="text-sm text-sub">날짜가 정해지지 않은 할 일. 보류한 항목도 여기에 모입니다.</p>
+        <h2 className="text-lg font-semibold">나중에</h2>
+        <p className="text-sm text-sub">날짜를 정하지 않은 할 일. "나중에"로 보낸 항목이 여기에 모입니다.</p>
       </div>
       <form onSubmit={submit}>
         <input
@@ -62,7 +62,7 @@ export default function BacklogView({ tasks, tree, today, actions, onOpen }: Pro
             </button>
           </li>
         ))}
-        {tasks.length === 0 && <li className="py-6 text-center text-sm text-sub">백로그가 비어 있습니다.</li>}
+        {tasks.length === 0 && <li className="py-6 text-center text-sm text-sub">나중에 할 일이 없습니다.</li>}
       </ul>
     </section>
   )

@@ -1,0 +1,17 @@
+@import "tailwindcss";
+
+@theme {
+  --color-paper: #f4f1ea;
+  --color-card: #fdfcf8;
+  --color-line: #ddd7ca;
+  --color-ink: #2a2723;
+  --color-sub: #7b7468;
+  --color-accent: #4a6a56;
+  --color-accent-hover: #3d5846;
+  --color-warn: #a65a24;
+  --color-danger: #9a3d34;
+}
+
+body {
+  font-family: system-ui, 'Segoe UI', 'Malgun Gothic', sans-serif;
+}

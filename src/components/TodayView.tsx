@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Actions } from '../hooks/useAppData'
 import { addDays, dateRange, relativeShort, weekdayKo } from '../lib/dates'
-import { groupedOrder, type Stat, type Tree } from '../lib/tree'
+import { movePath, type ColNode, type Ghost } from '../lib/column'
+import type { Stat, Tree } from '../lib/tree'
 import type { Task, TaskEvent } from '../lib/types'
-import DayColumn, { type Ghost } from './DayColumn'
+import DayColumn from './DayColumn'
 import GoalsStrip from './GoalsStrip'
 import RolloverArrows, { type RolloverLink } from './RolloverArrows'
 import { IconChevronLeft, IconChevronRight } from './Icons'
@@ -55,47 +56,31 @@ export default function TodayView({ tasks, events, tree, stats, today, actions, 
       if (a) a.push(t)
       else m.set(t.scheduled_date, [t])
     }
-    for (const [k, a] of m) {
-      a.sort((x, y) => x.sort_order - y.sort_order || x.created_at.localeCompare(y.created_at))
-      m.set(k, groupedOrder(a, tree))
-    }
     return m
-  }, [dayTasks, tree])
+  }, [dayTasks])
   const byId = useMemo(() => new Map(tasks.map((t) => [t.id, t])), [tasks])
 
-  // 이월 이력: 출발 칸의 "이월됨" 표시와 도착 항목의 "~에서" 표시
-  const ghostsByDate = useMemo(() => {
-    const g = new Map<string, Ghost[]>()
-    const seen = new Set<string>()
-    const ordered = [...events].sort((a, b) => a.event_date.localeCompare(b.event_date))
-    for (const e of ordered) {
-      const t = byId.get(e.task_id)
-      if (!t || t.scale !== 'day' || t.status === 'dropped' || !e.from_date || !e.to_date) continue
-      if (e.from_date === e.to_date) continue
-      if (t.scheduled_date === e.from_date) continue
-      const k = `${t.id}|${e.from_date}`
-      if (seen.has(k)) continue
-      seen.add(k)
-      const arr = g.get(e.from_date) ?? []
-      arr.push({ key: k, task: t, to: e.to_date })
-      g.set(e.from_date, arr)
-    }
-    return g
-  }, [events, byId])
-
-  const links = useMemo<RolloverLink[]>(() => {
-    const seen = new Set<string>()
-    const out: RolloverLink[] = []
+  // 이동 이력: 출발 칸에 남는 흔적과, 흔적 → 다음 위치 화살표
+  const { ghostsByDate, links } = useMemo(() => {
+    const byTask = new Map<string, TaskEvent[]>()
     for (const e of events) {
-      const t = byId.get(e.task_id)
-      if (!t || t.scale !== 'day' || t.status === 'dropped' || !e.from_date || !e.to_date) continue
-      if (t.scheduled_date === e.from_date) continue
-      const key = `${t.id}|${e.from_date}|${e.to_date}`
-      if (seen.has(key)) continue
-      seen.add(key)
-      out.push({ key, id: t.id, from: e.from_date, to: e.to_date })
+      const a = byTask.get(e.task_id)
+      if (a) a.push(e)
+      else byTask.set(e.task_id, [e])
     }
-    return out
+    const g = new Map<string, Ghost[]>()
+    const out: RolloverLink[] = []
+    for (const [id, evs] of byTask) {
+      const t = byId.get(id)
+      if (!t || t.scale !== 'day' || t.status === 'dropped') continue
+      for (const p of movePath(evs, t.scheduled_date)) {
+        const arr = g.get(p.from) ?? []
+        arr.push({ task: t, to: p.to, sort: p.sort })
+        g.set(p.from, arr)
+        out.push({ key: `${id}|${p.from}|${p.to}`, id, from: p.from, to: p.to })
+      }
+    }
+    return { ghostsByDate: g, links: out }
   }, [events, byId])
 
   const wrap = useRef<HTMLDivElement>(null)
@@ -154,22 +139,16 @@ export default function TodayView({ tasks, events, tree, stats, today, actions, 
     return () => window.removeEventListener('keydown', onKey)
   }, [focus, scrollToDate])
 
-  const onDropTask = useCallback(
-    (id: string, date: string, beforeId: string | null) => {
-      const t = byId.get(id)
-      if (!t || t.status !== 'todo' || t.scale !== 'day') return
-      const col = (byDate.get(date) ?? []).filter((x) => x.status === 'todo' && x.id !== id)
-      let idx = beforeId ? col.findIndex((x) => x.id === beforeId) : -1
-      if (idx < 0) idx = col.length
-      col.splice(idx, 0, t)
-      col.forEach((x, i) => {
-        if (x.id === t.id) {
-          if (t.scheduled_date !== date) actions.moveTask(t, date, undefined, i)
-          else if (t.sort_order !== i) actions.setSort(t, i)
-        } else if (x.sort_order !== i) actions.setSort(x, i)
+  const onReorder = useCallback(
+    (id: string, date: string, order: ColNode[]) => {
+      order.forEach((n, i) => {
+        if (n.ghost) {
+          if (n.ghost.sort !== i) actions.setGhostSort(n.task, date, i)
+        } else if (n.id === id && n.task.scheduled_date !== date) actions.moveTask(n.task, date, undefined, i)
+        else if (n.task.sort_order !== i) actions.setSort(n.task, i)
       })
     },
-    [byId, byDate, actions],
+    [actions],
   )
   const onJump = useCallback((date: string) => scrollToDate(date, true), [scrollToDate])
 
@@ -274,7 +253,8 @@ export default function TodayView({ tasks, events, tree, stats, today, actions, 
             actions={actions}
             onOpen={onOpen}
             onJump={onJump}
-            onDropTask={onDropTask}
+            byId={byId}
+            onReorder={onReorder}
           />
         ))}
       </div>

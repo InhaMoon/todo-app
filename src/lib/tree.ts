@@ -7,6 +7,7 @@ import {
   monthStart,
   parseDate,
   weekRelative,
+  weekdayKo,
   weekStart,
   yearStart,
 } from './dates'
@@ -242,32 +243,9 @@ export function periodBadge(t: Task, today: string): string {
   return near.includes(l.rel) ? l.rel : l.main
 }
 
-const parentKey = (t: Task, tree: Tree) => (t.parent_id && tree.byId.has(t.parent_id) ? t.parent_id : null)
-
-/** 같은 상위 계획을 가진 항목이 붙어 있도록 정렬 (첫 등장 위치 기준) */
-export function groupedOrder(list: Task[], tree: Tree): Task[] {
-  const out: Task[] = []
-  const slot = new Map<string, number>()
-  for (const t of list) {
-    const pk = parentKey(t, tree)
-    if (!pk) {
-      out.push(t)
-      continue
-    }
-    const at = slot.get(pk)
-    if (at === undefined) {
-      slot.set(pk, out.length)
-      out.push(t)
-    } else {
-      let end = at
-      while (end < out.length && parentKey(out[end], tree) === pk) end++
-      out.splice(end, 0, t)
-    }
-  }
-  return out
-}
-
-export function parentOf(t: Task, tree: Tree): Task | null {
-  const pk = parentKey(t, tree)
-  return pk ? (tree.byId.get(pk) ?? null) : null
+/** 상위 계획이 놓인 날짜/기간 표시 (12/27(일), 12/21 ~ 12/27, 2026년 12월 ...) */
+export function placeLabel(t: Task, today: string): string {
+  const k = taskPeriod(t)
+  if (!k) return t.scale === 'life' ? '인생' : '나중에'
+  return t.scale === 'day' ? `${monthDay(k)}(${weekdayKo(k)})` : periodLabel(t.scale, k, today).main
 }

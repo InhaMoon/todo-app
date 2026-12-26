@@ -1,5 +1,7 @@
-import { addDays, computeStreak } from '../lib/dates'
+import { addDays, computeStreak, parseDate } from '../lib/dates'
 import { IconFlame } from './Icons'
+
+const INITIALS = 'SMTWTFS'
 
 interface Props {
   checkinDates: string[]
@@ -22,14 +24,18 @@ export default function StreakCard({ checkinDates, today, done, total }: Props) 
         <IconFlame />
         <span className="text-lg font-bold leading-none">{streak}</span>
       </div>
-      <div className="flex gap-1" title="최근 7일 출석">
+      <div className="flex gap-1.5" title="최근 7일 출석">
         {week.map((d) => (
-          <span
-            key={d}
-            className={`h-2.5 w-2.5 rounded-full ${
-              set.has(d) ? 'bg-accent' : d === today ? 'border border-accent' : 'bg-line'
-            }`}
-          />
+          <span key={d} className="flex w-2.5 flex-col items-center gap-0.5">
+            <span className={`text-[9px] leading-none ${d === today ? 'font-bold text-accent' : 'text-sub'}`}>
+              {INITIALS[parseDate(d).getDay()]}
+            </span>
+            <span
+              className={`h-2.5 w-2.5 rounded-full ${
+                set.has(d) ? 'bg-accent' : d === today ? 'border border-accent' : 'bg-line'
+              }`}
+            />
+          </span>
         ))}
       </div>
       <div className="relative h-8 w-8" title={`오늘 ${done}/${total}`}>

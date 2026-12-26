@@ -37,13 +37,14 @@ export default function Main({ userId, email }: { userId: string; email: string 
 
   return (
     <div className="flex h-dvh w-full flex-col bg-paper text-ink">
-      <header className="order-[-2] grid grid-cols-[1fr_auto_1fr] items-center gap-2 border-b border-line px-3 py-2">
-        <div className="flex justify-start">
+      <header className="order-[-2] flex items-center gap-3 border-b border-line px-3 py-2">
+        <div className="hidden flex-1 md:block" />
+        <div className="flex flex-1 items-center justify-between gap-4">
+          <span className="text-lg font-bold">Todo</span>
           <StreakCard checkinDates={d.checkinDates} today={d.today} done={todayDone} total={todayList.length} />
         </div>
-        <span className="text-lg font-bold">Todo</span>
-        <div className="flex justify-end">
-          <button onClick={() => setShowSettings(true)} className="rounded-lg px-2 py-1.5 text-sm text-sub hover:bg-card hover:text-ink">
+        <div className="flex justify-end md:flex-1">
+          <button onClick={() => setShowSettings(true)} className="shrink-0 rounded-lg px-2 py-1.5 text-sm text-sub hover:bg-card hover:text-ink">
             설정
           </button>
         </div>

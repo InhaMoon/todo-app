@@ -1,9 +1,11 @@
-import { Fragment, useState } from 'react'
+import { useState } from 'react'
 import type { Actions } from '../hooks/useAppData'
 import { addDays } from '../lib/dates'
-import { groupedOrder, parentOf, type Tree } from '../lib/tree'
+import { buildColumn } from '../lib/column'
+import type { Tree } from '../lib/tree'
 import type { Task } from '../lib/types'
-import { IconArrowRight, IconTarget } from './Icons'
+import { FamilyCard, RowShell } from './Family'
+import { IconArrowRight } from './Icons'
 
 interface Props {
   tasks: Task[]
@@ -39,43 +41,29 @@ export default function BacklogView({ tasks, tree, today, actions, onOpen }: Pro
         />
       </form>
       <ul className="space-y-1.5">
-        {groupedOrder(tasks, tree).map((t, i, arr) => {
-          const par = parentOf(t, tree)
-          const prevPar = i > 0 ? parentOf(arr[i - 1], tree) : null
-          return (
-            <Fragment key={t.id}>
-              {par && par.id !== prevPar?.id && (
-                <li className="flex items-center gap-1.5 px-1 pt-1 text-xs font-semibold text-sub">
-                  <IconTarget className="h-3.5 w-3.5 text-accent" />
-                  <span className="truncate">{par.title}</span>
-                </li>
-              )}
-              <li
-                className={`relative flex items-center gap-2 rounded-xl border border-line bg-card px-3 py-2 ${
-                  par
-                    ? 'ml-5 before:absolute before:-left-3 before:-top-2 before:bottom-1/2 before:w-3 before:rounded-bl-lg before:border-b-2 before:border-l-2 before:border-accent/30'
-                    : ''
-                }`}
-              >
-                <button onClick={() => onOpen(t)} className="min-w-0 flex-1 text-left">
-                  <span className="block text-sm">{t.title}</span>
+        {buildColumn(tasks, [], tree, false).blocks.map((b) => (
+          <FamilyCard key={b.key} block={b} today={today} onOpen={onOpen}>
+            {b.rows.map((row) => (
+              <RowShell key={row.id} row={row} className="flex items-center gap-2">
+                <button onClick={() => onOpen(row.task)} className="min-w-0 flex-1 text-left">
+                  <span className="block text-sm">{row.task.title}</span>
                 </button>
                 <button
-                  onClick={() => actions.moveTask(t, today)}
+                  onClick={() => actions.moveTask(row.task, today)}
                   className="flex items-center gap-1 rounded-lg bg-paper px-3 py-2 text-sm text-sub hover:text-accent"
                 >
                   오늘 <IconArrowRight className="h-3 w-3" />
                 </button>
                 <button
-                  onClick={() => actions.moveTask(t, addDays(today, 1))}
+                  onClick={() => actions.moveTask(row.task, addDays(today, 1))}
                   className="flex items-center gap-1 rounded-lg bg-paper px-3 py-2 text-sm text-sub hover:text-accent"
                 >
                   내일 <IconArrowRight className="h-3 w-3" />
                 </button>
-              </li>
-            </Fragment>
-          )
-        })}
+              </RowShell>
+            ))}
+          </FamilyCard>
+        ))}
         {tasks.length === 0 && <li className="py-6 text-center text-sm text-sub">나중에 할 일이 없습니다.</li>}
       </ul>
     </section>

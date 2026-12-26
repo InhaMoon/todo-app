@@ -40,6 +40,7 @@ export async function apiLogEvent(
   reason?: string,
   from?: string | null,
   to?: string | null,
+  fromSort?: number | null,
 ) {
   check(
     await supabase.from('task_events').insert({
@@ -49,8 +50,13 @@ export async function apiLogEvent(
       reason: reason ?? null,
       from_date: from ?? null,
       to_date: to ?? null,
+      from_sort: fromSort ?? null,
     }),
   )
+}
+
+export async function apiSetGhostSort(taskId: string, from: string, sort: number) {
+  check(await supabase.from('task_events').update({ from_sort: sort }).eq('task_id', taskId).eq('from_date', from))
 }
 
 export async function apiCheckIn(date: string, kind: 'cleanup' | 'confirm_empty') {

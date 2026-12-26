@@ -7,6 +7,7 @@ import {
   apiInsertTask,
   apiLogEvent,
   apiSaveDayStart,
+  apiSetGhostSort,
   apiUpdateTask,
   type TaskPatch,
 } from '../lib/actions'
@@ -23,6 +24,13 @@ export interface NewNode {
 
 function eventKey(e: Pick<TaskEvent, 'task_id' | 'from_date' | 'to_date' | 'event_date'>) {
   return `${e.task_id}|${e.from_date}|${e.to_date}|${e.event_date}`
+}
+
+let lastSort = 0
+/** 목록 맨 뒤에 놓이는 순번. 직접 정렬한 항목은 0부터 매겨지므로 항상 그보다 크다 */
+function endSort() {
+  lastSort = Math.max(lastSort + 1, Date.now())
+  return lastSort
 }
 
 export function useAppData(userId: string) {
@@ -66,9 +74,10 @@ export function useAppData(userId: string) {
       supabase.from('tasks').select('*').neq('status', 'todo').neq('scale', 'day'),
       supabase
         .from('task_events')
-        .select('id,task_id,type,from_date,to_date,event_date')
+        .select('id,task_id,type,from_date,to_date,event_date,from_sort')
         .in('type', ['rollover', 'edit'])
-        .gte('event_date', formatDate(cutoff)),
+        .gte('event_date', formatDate(cutoff))
+        .order('created_at'),
       supabase.from('checkins').select('date').order('date', { ascending: false }).limit(400),
     ])
     const err = s.error ?? a.error ?? b.error ?? c.error ?? ck.error
@@ -197,7 +206,7 @@ export function useAppData(userId: string) {
       enqueue(id, () =>
         apiInsertTask(
           plain
-            ? { id, title: p.title, scheduled_date: p.key }
+            ? { id, title: p.title, scheduled_date: p.key, sort_order: p.sort_order ?? 0 }
             : {
               id,
               title: p.title,
@@ -211,7 +220,8 @@ export function useAppData(userId: string) {
       )
     }
 
-    const addTask = (title: string, date: string | null) => addNode({ title, scale: 'day', key: date })
+    const addTask = (title: string, date: string | null) => 
+      addNode({ title, scale: 'day', key: date, sort_order: endSort() })
 
     const toggleDone = (task: Task) => {
       const done = task.status !== 'done'
@@ -238,6 +248,14 @@ export function useAppData(userId: string) {
       enqueue(task.id, () => apiUpdateTask(task.id, { sort_order: n }))
     }
 
+    /** 이월 흔적의 순서 변경 */
+    const setGhostSort = (task: Task, from: string, n: number) => {
+      setEvents((prev) =>
+        prev.map((e) => (e.task_id === task.id && e.from_date === from ? { ...e, from_sort: n } : e)),
+      )
+      enqueue(task.id, () => apiSetGhostSort(task.id, from, n))
+    }
+
     const setAfter = (task: Task, afterId: string | null) => {
       patchLocal(task.id, { after_id: afterId })
       enqueue(task.id, () => apiUpdateTask(task.id, { after_id: afterId }))
@@ -252,7 +270,7 @@ export function useAppData(userId: string) {
       const patch: TaskPatch = {
         ...periodPatch(task.scale, to),
         ...(isRollover ? { rollover_count: task.rollover_count + 1 } : {}),
-        ...(sort !== undefined ? { sort_order: sort } : {}),
+        ...(sort !== undefined ? { sort_order: sort } : task.scale === 'day' ? { sort_order: endSort() } : {}),
       }
       patchLocal(task.id, patch)
       const type = isRollover ? 'rollover' : to === null ? 'backlog' : 'edit'
@@ -264,12 +282,13 @@ export function useAppData(userId: string) {
           from_date: from,
           to_date: to,
           event_date: today,
+          from_sort: task.sort_order,
         }
-        setEvents((prev) => (prev.some((e) => eventKey(e) === eventKey(ev)) ? prev : [...prev, ev]))
+        setEvents((prev) => [...prev, ev])
       }
       enqueue(task.id, async () => {
         await apiUpdateTask(task.id, patch)
-        await apiLogEvent(task.id, type, today, reason, from, to)
+        await apiLogEvent(task.id, type, today, reason, from, to, task.sort_order)
       })
     }
 
@@ -333,6 +352,7 @@ export function useAppData(userId: string) {
       setParent,
       setAfter,
       setSort,
+      setGhostSort,
       moveKid,
       moveTask,
       setPeriod,

@@ -217,7 +217,7 @@ export function nextChildMeta(tree: Tree, parent: Task): { sort_order: number; a
 export function periodBadge(t: Task, today: string): string {
   const k = taskPeriod(t)
   if (t.scale === 'life') return k ?? '인생'
-  if (!k) return '나중에'
+  if (!k) return '대기'
   const l = periodLabel(t.scale, k, today)
   if (t.scale === 'day') return k === today ? '오늘' : l.main
   const near = ['이번 달', '다음 달', '지난달', '올해', '내년', '작년']
@@ -228,6 +228,6 @@ export function periodBadge(t: Task, today: string): string {
 /** 상위 계획이 놓인 날짜/기간 표시 (12/27(일), 12/21 ~ 12/27, 2026년 12월 ...) */
 export function placeLabel(t: Task, today: string): string {
   const k = taskPeriod(t)
-  if (!k) return t.scale === 'life' ? '인생' : '나중에'
+  if (!k) return t.scale === 'life' ? '인생' : '대기'
   return t.scale === 'day' ? `${monthDay(k)}(${weekdayKo(k)})` : periodLabel(t.scale, k, today).main
 }

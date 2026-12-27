@@ -194,7 +194,7 @@ function SheetBody({ task, tasks, tree, stats, today, actions, onOpen, onClose }
                 onClick={() => actions.setPeriod(task, null)}
                 className="shrink-0 rounded-lg border border-line px-3 text-sm hover:bg-paper"
               >
-                나중에
+                대기
               </button>
             </div>
           )}
@@ -334,7 +334,7 @@ function SheetBody({ task, tasks, tree, stats, today, actions, onOpen, onClose }
                 </FootBtn>
               )}
               {task.scale === 'day' && task.scheduled_date && task.status !== 'done' && (
-                <FootBtn label="보류" onClick={() => run(() => actions.moveTask(task, null))}>
+                <FootBtn label="대기로 보내기" onClick={() => run(() => actions.moveTask(task, null))}>
                   <IconInbox className="h-5 w-5" />
                 </FootBtn>
               )}

@@ -34,6 +34,8 @@ interface Props {
   tree: Tree
   stats: Map<string, Stat>
   today: string
+  /** 처음에 보여 줄 날짜 */
+  start: string
   actions: Actions
   onOpen: (t: Task) => void
 }
@@ -60,7 +62,7 @@ function Ring({ pct, active }: { pct: number; active: boolean }) {
 }
 
 /** 날짜별 칼럼을 좌우로 넘기는 플래너 */
-export default function TodayView({ tasks, events, tree, stats, today, actions, onOpen }: Props) {
+export default function TodayView({ tasks, events, tree, stats, today, start, actions, onOpen }: Props) {
   // 2주보다 먼 날짜에 할 일이 있으면 거기까지 넘길 수 있게 늘린다
   const lastDay = useMemo(() => {
     const limit = addDays(today, MAX_AHEAD)
@@ -69,18 +71,19 @@ export default function TodayView({ tasks, events, tree, stats, today, actions, 
       const d = t.scale === 'day' && t.status !== 'dropped' ? t.scheduled_date : null
       if (d && d > last) last = d > limit ? limit : d
     }
-    return last
-  }, [tasks, today])
+    return start > last ? start : last
+  }, [tasks, today, start])
   const firstDay = useMemo(() => {
     const limit = addDays(today, -MAX_BACK)
     let first = addDays(today, -14)
+    if (start < first) first = start
     const see = (d: string | null) => {
       if (d && d < first) first = d < limit ? limit : d
     }
     for (const t of tasks) if (t.scale === 'day' && t.status !== 'dropped') see(t.scheduled_date)
     for (const e of events) see(e.from_date)
     return first
-  }, [tasks, events, today])
+  }, [tasks, events, today, start])
   const days = useMemo(() => dateRange(firstDay, lastDay), [firstDay, lastDay])
 
   const dayTasks = useMemo(() => tasks.filter((t) => t.scale === 'day'), [tasks])
@@ -128,7 +131,7 @@ export default function TodayView({ tasks, events, tree, stats, today, actions, 
   const [dragDate, setDragDate] = useState<string | null>(null)
   const strip = useRef<HTMLDivElement>(null)
   const raf = useRef(0)
-  const [focus, setFocus] = useState(today)
+  const [focus, setFocus] = useState(start)
 
   const glide = useGlide(scroller)
   const scrollToDate = useCallback(
@@ -145,8 +148,8 @@ export default function TodayView({ tasks, events, tree, stats, today, actions, 
   )
 
   useLayoutEffect(() => {
-    scrollToDate(today, false)
-  }, [today, scrollToDate])
+    scrollToDate(start, false)
+  }, [start, scrollToDate])
 
   const onScroll = useCallback(() => {
     cancelAnimationFrame(raf.current)

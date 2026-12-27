@@ -15,7 +15,7 @@ interface Props {
   onOpen: (t: Task) => void
 }
 
-/** 플래너 위에서 이번 주/이번 달 목표를 한눈에 보여주는 접이식 패널 */
+/** 일일계획 위에서 이번 주/이번 달 목표를 한눈에 보여주는 접이식 패널 */
 export default function GoalsStrip({ tasks, focus, stats, actions, onOpen }: Props) {
   const [open, setOpen] = useState(false)
   const [hover, setHover] = useState<string | null>(null)
@@ -52,7 +52,9 @@ export default function GoalsStrip({ tasks, focus, stats, actions, onOpen }: Pro
       <li
         key={t.id}
         {...dropInto(t)}
-        className={`flex items-center gap-2 rounded-lg px-1 py-1 ${hover === t.id ? 'bg-accent/20 outline-2 outline-accent' : ''}`}
+        className={`flex items-center gap-2 rounded-lg px-1 py-1 ${
+          hover === t.id ? 'bg-accent/20 outline-2 outline-accent' : t.status === 'done' ? 'bg-done' : ''
+        }`}
       >
         <button
           onClick={() => actions.toggleDone(t)}
@@ -96,12 +98,12 @@ export default function GoalsStrip({ tasks, focus, stats, actions, onOpen }: Pro
           <div>
             <p className="text-[11px] font-semibold text-sub">주간</p>
             <ul>{weekly.map(row)}</ul>
-            {weekly.length === 0 && <p className="py-1 text-xs text-sub">계획 탭에서 주간 목표를 추가하세요</p>}
+            {weekly.length === 0 && <p className="py-1 text-xs text-sub">장기계획 탭에서 주간 목표를 추가하세요</p>}
           </div>
           <div>
             <p className="text-[11px] font-semibold text-sub">월간</p>
             <ul>{monthly.map(row)}</ul>
-            {monthly.length === 0 && <p className="py-1 text-xs text-sub">계획 탭에서 월간 목표를 추가하세요</p>}
+            {monthly.length === 0 && <p className="py-1 text-xs text-sub">장기계획 탭에서 월간 목표를 추가하세요</p>}
           </div>
         </div>
       )}

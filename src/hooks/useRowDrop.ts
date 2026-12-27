@@ -5,7 +5,7 @@ import { applyDrop, locateDrop, type DropPlan } from '../lib/place'
 import type { Tree } from '../lib/tree'
 import type { Actions } from './useAppData'
 
-/** 할 일 목록 하나(날짜 칸 또는 "나중에")에 끌어 놓기 */
+/** 할 일 목록 하나(날짜 칸 또는 "대기")에 끌어 놓기 */
 export function useRowDrop(col: Column, date: string | null, tree: Tree, actions: Actions) {
   const body = useRef<HTMLDivElement>(null)
   const [drop, setDrop] = useState<DropPlan | null>(null)

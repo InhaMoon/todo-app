@@ -1,0 +1,30 @@
+import { addDays, monthStart, weekStart } from './dates'
+import { SCALE_RANK, taskPeriod, type Tree } from './tree'
+import type { Task } from './types'
+
+/** 달력에서 한 달이 걸치는 주(일요일 시작)들 */
+export function monthWeeks(month: string): string[] {
+  const out: string[] = []
+  for (let w = weekStart(month); monthStart(w) <= month; w = addDays(w, 7)) out.push(w)
+  return out
+}
+
+/** 장기계획 카드 안에 펼쳐 보이는 하위: 할 일, 그리고 같은 기간에 놓인 같은 단위의 계획 */
+export const shownInside = (parent: Task, kid: Task) =>
+  kid.scale === 'day' || (kid.scale === parent.scale && taskPeriod(kid) === taskPeriod(parent))
+
+/** 다른 카드 안에 들어가 보이는 항목이면 그 카드 */
+export function holder(tree: Tree, t: Task): Task | null {
+  const p = t.parent_id ? tree.byId.get(t.parent_id) : undefined
+  return p && p.status !== 'dropped' && shownInside(p, t) ? p : null
+}
+
+export const canHold = (parent: Task, kid: Task) => SCALE_RANK[parent.scale] >= SCALE_RANK[kid.scale]
+
+const byOrder = (a: Task, b: Task) => a.sort_order - b.sort_order || a.created_at.localeCompare(b.created_at)
+
+/** 기간 한 칸에 놓이는 계획들. 끝난 것은 아래로 */
+export const slotTasks = (tasks: Task[], tree: Tree, scale: Task['scale'], key: string) =>
+  tasks
+    .filter((t) => t.scale === scale && t.status !== 'dropped' && taskPeriod(t) === key && !holder(tree, t))
+    .sort((a, b) => Number(a.status === 'done') - Number(b.status === 'done') || byOrder(a, b))

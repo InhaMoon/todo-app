@@ -14,6 +14,7 @@
   --color-flame: #f26a1b;
   --color-on-accent: #ffffff;
   --color-stripe: #eef0f4;
+  --color-done: color-mix(in srgb, var(--color-accent) 13%, var(--color-card));
   --color-today: color-mix(in srgb, var(--color-accent) 5%, var(--color-paper));
   --color-tree: color-mix(in srgb, var(--color-sub) 45%, var(--color-card));
 }

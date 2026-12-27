@@ -76,7 +76,7 @@ function awayLabel(nodes: Map<string, ColNode>, tree: Tree, id: string): string 
     if (k.scheduled_date) dated++
     else later++
   }
-  return [dated && `다른 날 ${dated}개`, later && `나중에 ${later}개`].filter(Boolean).join(' · ')
+  return [dated && `다른 날 ${dated}개`, later && `대기 ${later}개`].filter(Boolean).join(' · ')
 }
 
 /** 한 칸의 항목을 상위-하위가 붙은 묶음으로 구성 */

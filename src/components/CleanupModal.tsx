@@ -84,7 +84,7 @@ export default function CleanupModal({ items, today, streak, actions }: Props) {
                       onClick={() => handle(t, 'backlog')}
                       className="rounded-lg border border-line bg-card py-1.5 transition-colors hover:bg-line active:scale-[0.98]"
                     >
-                      나중에
+                      대기
                     </button>
                     <button
                       onClick={() => handle(t, 'drop')}

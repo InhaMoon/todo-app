@@ -1,191 +1,14 @@
-import { Fragment, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { Actions } from '../hooks/useAppData'
-import { addDays, monthStart, weekStart, yearStart } from '../lib/dates'
+import { addDays, monthDay, monthStart, parseDate, weekRelative, weekStart, weekdayKo, yearStart } from '../lib/dates'
 import { chainTasks, linkChanges, releaseLinks } from '../lib/chain'
 import { getDrag, pulledRight, setDrag } from '../lib/dnd'
-import { useRecentDrops } from '../lib/drops'
+import { canHold, holder, monthWeeks, shownInside, slotTasks } from '../lib/plan'
 import { endSort, placeSorts } from '../lib/sort'
-import {
-  DEFAULT_STAGES,
-  SCALE_RANK,
-  descendants,
-  periodBadge,
-  shiftKey,
-  taskPeriod,
-  type Stat,
-  type Tree,
-} from '../lib/tree'
+import { DEFAULT_STAGES, descendants, shiftKey, taskPeriod, type Stat, type Tree } from '../lib/tree'
 import type { Scale, Task } from '../lib/types'
-import AddChild from './AddChild'
-import UndoDrop from './UndoDrop'
-import { DropZones, ReleaseBadge } from './DropHint'
-import { BeforeLabel } from './Family'
-import LinkArrow from './LinkConnector'
-import { IconArrowRight, IconCheck, IconChevronDown, IconPlus } from './Icons'
-
-const NO_KIDS: Task[] = []
-
-type Zone = 'before' | 'after' | 'nest' | 'link' | 'release' | 'keep'
-
-interface Ctx {
-  drop: { id: string; zone: Zone } | null
-  over: (e: React.DragEvent, t: Task) => void
-  put: (e: React.DragEvent, t: Task) => void
-  tree: Tree
-  stats: Map<string, Stat>
-  today: string
-  actions: Actions
-  onOpen: (t: Task) => void
-  collapsed: Set<string>
-  toggle: (id: string) => void
-}
-
-function NodeRow({ node, ctx, before, blocked }: { node: Task; ctx: Ctx; before?: Task; blocked?: boolean }) {
-  const { tree, stats, today, actions } = ctx
-  const kids = tree.children.get(node.id) ?? NO_KIDS
-  const dropped = useRecentDrops().items.has(node.id)
-  const open = !ctx.collapsed.has(node.id)
-  const [adding, setAdding] = useState(false)
-  const s = stats.get(node.id)
-  const per = taskPeriod(node)
-  const done = node.status === 'done'
-  const pct = s && s.total ? (s.done / s.total) * 100 : 0
-  const zone = ctx.drop?.id === node.id ? ctx.drop.zone : null
-  const canNext = (node.scale === 'week' || node.scale === 'month' || node.scale === 'year') && per && !done
-
-  if (dropped)
-    return (
-      <li className="rounded-xl border border-danger/40 bg-danger/10 px-3 py-2">
-        <UndoDrop task={node} />
-      </li>
-    )
-
-  return (
-    <li>
-      <div
-        data-plan-id={node.id}
-        draggable={!done}
-        onDragStart={(e) => {
-          e.stopPropagation()
-          e.dataTransfer.setData('text/plain', node.title)
-          e.dataTransfer.effectAllowed = 'move'
-          setDrag({ id: node.id, date: null, ghost: false, plan: true, x: e.clientX })
-        }}
-        onDragEnd={() => setDrag(null)}
-        onDragOver={(e) => ctx.over(e, node)}
-        onDrop={(e) => ctx.put(e, node)}
-        className={`relative flex items-center gap-1.5 rounded-xl border bg-card px-2 py-2 ${done ? '' : 'cursor-grab active:cursor-grabbing'} ${
-          blocked ? 'border-dashed border-line' : 'border-line'
-        }`}
-      >
-        {zone && zone !== 'before' && zone !== 'after' && <DropZones mode={zone} own={getDrag()?.id === node.id} />}
-        {(zone === 'before' || zone === 'after') && (
-          <span
-            aria-hidden
-            className={`pointer-events-none absolute inset-x-0 z-20 h-1 rounded-full bg-accent ${
-              zone === 'before' ? '-top-2' : '-bottom-2'
-            }`}
-          />
-        )}
-        {kids.length > 0 ? (
-          <button
-            onClick={() => ctx.toggle(node.id)}
-            aria-label={open ? '접기' : '펼치기'}
-            className="flex h-8 w-6 shrink-0 items-center justify-center text-sub"
-          >
-            <IconChevronDown className={`h-4 w-4 transition-transform ${open ? '' : '-rotate-90'}`} />
-          </button>
-        ) : (
-          <span className="w-1 shrink-0" />
-        )}
-        <button
-          onClick={() => actions.toggleDone(node)}
-          aria-label="완료"
-          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 transition-all active:scale-90 ${
-            done ? 'border-accent bg-accent text-on-accent' : 'border-sub/50 hover:border-accent'
-          }`}
-        >
-          {done && <IconCheck className="h-3.5 w-3.5" />}
-        </button>
-        <button onClick={() => ctx.onOpen(node)} className="min-w-0 flex-1 px-1 text-left">
-          <span className={`block truncate text-[15px] ${done ? 'text-sub line-through' : blocked ? 'text-sub' : ''}`}>
-            {node.title}
-          </span>
-          {before && <BeforeLabel task={before} today={today} />}
-          <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px]">
-            <span className="rounded-full bg-accent/10 px-2 py-0.5 font-semibold text-accent">
-              {periodBadge(node, today)}
-            </span>
-            {s && s.total > 1 && (
-              <span className="text-sub">
-                {s.done}/{s.total}
-              </span>
-            )}
-          </span>
-          {s && s.total > 1 && (
-            <span className="mt-1 block h-1 overflow-hidden rounded-full bg-line">
-              <span className="block h-full rounded-full bg-accent transition-all" style={{ width: `${pct}%` }} />
-            </span>
-          )}
-        </button>
-        {canNext && (
-          <button
-            onClick={() => actions.moveTask(node, shiftKey(node.scale, per, 1))}
-            title="다음 기간으로 미루기"
-            aria-label="다음 기간으로 미루기"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-paper text-ink/70 hover:text-accent active:scale-90"
-          >
-            <IconArrowRight className="h-5 w-5" />
-          </button>
-        )}
-        <button
-          onClick={() => setAdding((v) => !v)}
-          title="하위 계획 추가"
-          aria-label="하위 계획 추가"
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-paper text-ink/70 hover:text-accent active:scale-90"
-        >
-          <IconPlus className="h-5 w-5" />
-        </button>
-      </div>
-
-      {(adding || (open && kids.length > 0)) && (
-        <div className="ml-5 mt-1.5 space-y-1.5 border-l-2 border-accent/25 pl-3">
-          {open && kids.length > 0 && <SiblingList list={kids} ctx={ctx} />}
-          {adding && (
-            <AddChild
-              parent={node}
-              tree={tree}
-              today={today}
-              actions={actions}
-              autoFocus
-              onClose={() => setAdding(false)}
-            />
-          )}
-        </div>
-      )}
-    </li>
-  )
-}
-
-function SiblingList({ list: raw, ctx }: { list: Task[]; ctx: Ctx }) {
-  const list = chainTasks(raw)
-  return (
-    <ul>
-      {list.map((k, i) => {
-        const prev = i > 0 ? list[i - 1] : null
-        const linked = prev !== null && k.after_id === prev.id
-        const pred = k.after_id ? ctx.tree.byId.get(k.after_id) : undefined
-        const blocked = pred !== undefined && pred.status !== 'done' && k.status !== 'done'
-        return (
-          <Fragment key={k.id}>
-            {prev && <li className="flex h-4 items-center justify-center">{linked && <LinkArrow />}</li>}
-            <NodeRow node={k} ctx={ctx} before={blocked && !linked ? pred : undefined} blocked={blocked} />
-          </Fragment>
-        )
-      })}
-    </ul>
-  )
-}
+import { IconChevronLeft, IconChevronRight } from './Icons'
+import PlanList, { type PlanCtx, type Zone } from './PlanRow'
 
 interface Props {
   tasks: Task[]
@@ -194,107 +17,137 @@ interface Props {
   today: string
   actions: Actions
   onOpen: (t: Task) => void
+  onDay: (date: string) => void
 }
 
-const SECTIONS: { scale: Scale; title: string }[] = [
-  { scale: 'life', title: '인생 목표' },
-  { scale: 'year', title: '연간 목표' },
-  { scale: 'month', title: '월간 목표' },
-  { scale: 'week', title: '주간 목표' },
-]
+const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
+const dayTone = (i: number) => (i === 0 ? 'text-danger' : i === 6 ? 'text-sat' : '')
 
-export default function PlanView({ tasks, tree, stats, today, actions, onOpen }: Props) {
-  const opts = useMemo(() => {
-    const w = weekStart(today)
-    const m = monthStart(today)
-    const y = yearStart(today)
-    return [
-      { id: 'w0', label: '이번 주', scale: 'week' as Scale, key: w },
-      { id: 'w1', label: '다음 주', scale: 'week' as Scale, key: addDays(w, 7) },
-      { id: 'm0', label: '이번 달', scale: 'month' as Scale, key: m },
-      { id: 'm1', label: '다음 달', scale: 'month' as Scale, key: shiftKey('month', m, 1) },
-      { id: 'y0', label: '올해', scale: 'year' as Scale, key: y },
-      { id: 'y1', label: '내년', scale: 'year' as Scale, key: shiftKey('year', y, 1) },
-      { id: 'life', label: '평생', scale: 'life' as Scale, key: null as string | null },
-    ]
-  }, [today])
-
-  const [optId, setOptId] = useState('w0')
-  const [stage, setStage] = useState(DEFAULT_STAGES[0])
+function QuickAdd({ hint, onAdd }: { hint: string; onAdd: (title: string) => void }) {
   const [title, setTitle] = useState('')
-  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set())
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        const t = title.trim()
+        if (!t) return
+        onAdd(t)
+        setTitle('')
+      }}
+    >
+      <input
+        value={title}
+        onChange={(e) => setTitle(e.target.value)}
+        placeholder={`+ ${hint}`}
+        aria-label={hint}
+        className="w-full rounded-lg border border-transparent bg-transparent px-3 py-2 text-sm outline-none transition-colors placeholder:text-sub hover:border-line focus:border-accent focus:bg-card"
+      />
+    </form>
+  )
+}
 
-  const opt = opts.find((o) => o.id === optId) ?? opts[0]
+function PageButton({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      onClick={onClick}
+      aria-label={label}
+      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-sub hover:bg-card hover:text-ink"
+    >
+      {children}
+    </button>
+  )
+}
+
+/** 작은 달력 옆에 주간 계획을, 위에 월간·연간 계획을 크게 놓는 화면 */
+export default function PlanView({ tasks, tree, stats, today, actions, onOpen, onDay }: Props) {
+  const [month, setMonth] = useState(() => monthStart(today))
+  const [stage, setStage] = useState(DEFAULT_STAGES[0])
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set())
+  const [drop, setDrop] = useState<PlanCtx['drop']>(null)
+  /** 끌고 있는 항목이 올라간 칸 (기간 또는 날짜) */
+  const [over, setOver] = useState<string | null>(null)
+  const [pointed, setPointed] = useState<string | null>(null)
+
+  const year = yearStart(month)
+  const weeks = useMemo(() => monthWeeks(month), [month])
   const stages = Array.from(
     new Set([...DEFAULT_STAGES, ...tasks.map((t) => t.life_stage).filter((x): x is string => !!x)]),
   )
+  const lifeCount = tasks.filter((t) => t.scale === 'life' && t.status !== 'dropped').length
 
-  const roots = useMemo(
-    () =>
-      tasks.filter(
-        (t) =>
-          t.scale !== 'day' &&
-          t.status !== 'dropped' &&
-          (!t.parent_id || !tree.byId.has(t.parent_id) || tree.byId.get(t.parent_id)?.status === 'dropped'),
-      ),
-    [tasks, tree],
-  )
+  /** 날짜별 할 일의 완료/전체 */
+  const byDate = useMemo(() => {
+    const m = new Map<string, Stat>()
+    for (const t of tasks) {
+      if (t.scale !== 'day' || t.status === 'dropped' || !t.scheduled_date) continue
+      const s = m.get(t.scheduled_date) ?? { done: 0, total: 0 }
+      s.total++
+      if (t.status === 'done') s.done++
+      m.set(t.scheduled_date, s)
+    }
+    return m
+  }, [tasks])
 
-  const sorted = (scale: Scale) =>
-    roots
-      .filter((t) => t.scale === scale)
-      .sort((a, b) => {
-        const d = Number(a.status === 'done') - Number(b.status === 'done')
-        if (d) return d
-        const pa = taskPeriod(a) ?? ''
-        const pb = taskPeriod(b) ?? ''
-        if (scale === 'life') return stages.indexOf(pa) - stages.indexOf(pb) || a.sort_order - b.sort_order
-        return pa.localeCompare(pb) || a.sort_order - b.sort_order || a.created_at.localeCompare(b.created_at)
-      })
+  const related = useMemo(() => {
+    const out = new Set<string>()
+    if (!pointed) return out
+    for (const id of [pointed, ...descendants(tree, pointed)]) {
+      const d = tree.byId.get(id)?.scheduled_date
+      if (d) out.add(d)
+    }
+    return out
+  }, [pointed, tree])
 
-  const [drop, setDrop] = useState<{ id: string; zone: Zone } | null>(null)
-  const [releasing, setReleasing] = useState(false)
-
-  /** 카드 위/아래 끝 = 순서, 가운데 왼쪽 = 하위로, 가운데 오른쪽 = 이어서 */
-  const zoneOf = (e: React.DragEvent, t: Task): { id: string; zone: Zone } | null => {
+  const dragged = () => {
     const d = getDrag()
-    const me = d?.plan ? tree.byId.get(d.id) : undefined
+    return d?.plan ? tree.byId.get(d.id) : undefined
+  }
+  const linkedTo = (me: Task) => !!me.after_id || tasks.some((x) => x.after_id === me.id)
+
+  /** 같은 단위: 위/아래 끝 = 순서, 가운데 왼쪽 = 하위로, 가운데 오른쪽 = 이어서. 더 큰 단위 위 = 하위로 */
+  const zoneOf = (e: React.DragEvent, t: Task): PlanCtx['drop'] => {
+    const d = getDrag()
+    const me = dragged()
     if (!d || !me) return null
     const r = e.currentTarget.getBoundingClientRect()
-    if (me.id === t.id) {
-      if (!me.after_id && !tasks.some((x) => x.after_id === me.id)) return null
-      return { id: t.id, zone: pulledRight(d, e.clientX, r) ? 'release' : 'keep' }
-    }
-    if (descendants(tree, me.id).has(t.id)) return null
-    if (me.after_id === t.id && e.clientX >= r.left + r.width / 2) return { id: t.id, zone: 'release' }
+    const right = e.clientX >= r.left + r.width / 2
+    if (me.id === t.id) return linkedTo(me) ? { id: t.id, zone: pulledRight(d, e.clientX, r) ? 'release' : 'keep' } : null
+    if (descendants(tree, me.id).has(t.id) || !canHold(t, me)) return null
+    if (me.after_id === t.id && right) return { id: t.id, zone: 'release' }
+    if (t.scale !== me.scale) return me.parent_id === t.id ? null : { id: t.id, zone: 'hold' }
     const f = (e.clientY - r.top) / r.height
-    const fits = (p: Task | undefined) => !p || SCALE_RANK[p.scale] >= SCALE_RANK[me.scale]
-    const up = t.parent_id ? tree.byId.get(t.parent_id) : undefined
-    const openKids = !collapsed.has(t.id) && (tree.children.get(t.id)?.length ?? 0) > 0
-    const zone: Zone =
-      f < 0.25 ? 'before' : f > 0.75 && !openKids ? 'after' : e.clientX < r.left + r.width / 2 ? 'nest' : 'link'
-    if (zone === 'nest') return fits(t) ? { id: t.id, zone } : null
-    if (!fits(up) || (!up && me.scale === 'day')) return null
-    // 최상위에서 단위가 다르면 순서·연속이 없고, 상위에서 빼내는 것만 가능
-    if (!up && me.scale !== t.scale && (zone === 'link' || !me.parent_id)) return null
-    return { id: t.id, zone }
+    const openKids = !collapsed.has(t.id) && (tree.children.get(t.id) ?? []).some((k) => shownInside(t, k))
+    return { id: t.id, zone: f < 0.25 ? 'before' : f > 0.75 && !openKids ? 'after' : right ? 'link' : 'nest' }
   }
 
   const release = (id: string) => {
     for (const [k, after] of releaseLinks(tasks, id)) actions.patchTask(k, { after_id: after })
   }
 
+  /** 계획을 다른 기간으로 옮긴다. 다른 카드 안에 있었다면 밖으로 나온다 */
+  const toPeriod = (me: Task, key: string) => {
+    if (holder(tree, me)) actions.patchTask(me.id, { parent_id: null })
+    actions.moveTask(me, key)
+  }
+
   const place = (me: Task, t: Task, zone: Zone) => {
     if (zone === 'keep') return
     if (zone === 'release') return release(me.id)
-    const rest = (l: Task[]) => chainTasks(l).filter((x) => x.id !== me.id)
-    const parent = zone === 'nest' ? t.id : t.parent_id && tree.byId.has(t.parent_id) ? t.parent_id : null
-    const alone = zone === 'nest' || (!parent && me.scale !== t.scale)
-    const list = alone ? [] : rest(parent ? (tree.children.get(parent) ?? []) : sorted(t.scale))
+    const inside = zone === 'nest' || zone === 'hold'
+    const box = holder(tree, t)
+    const key = taskPeriod(t)
+    const parent = inside ? t.id : box ? box.id : holder(tree, me) ? null : me.parent_id
+    const list = inside
+      ? []
+      : chainTasks(
+          box
+            ? (tree.children.get(box.id) ?? []).filter((k) => shownInside(box, k))
+            : slotTasks(tasks, tree, t.scale, key ?? ''),
+        ).filter((x) => x.id !== me.id)
     const at = list.findIndex((x) => x.id === t.id) + (zone === 'before' ? 0 : 1)
     const links = linkChanges(tasks, {
       id: me.id,
-      mode: alone ? 'nest' : zone === 'link' ? 'link' : 'line',
+      mode: inside ? 'nest' : zone === 'link' ? 'link' : 'line',
       prev: list[at - 1]?.id ?? null,
       next: list[at]?.id ?? null,
       release: false,
@@ -308,33 +161,29 @@ export default function PlanView({ tasks, tree, stats, today, actions, onOpen }:
       const v = sorts.get(x.id)
       if (v !== undefined && x.id !== me.id) actions.setSort(x, v)
     }
+    if (me.scale === t.scale && me.scale !== 'day' && key && taskPeriod(me) !== key) actions.moveTask(me, key)
     actions.patchTask(me.id, {
       parent_id: parent,
-      sort_order: alone ? endSort() : (sorts.get(me.id) ?? endSort()),
+      sort_order: inside ? endSort() : (sorts.get(me.id) ?? endSort()),
       ...(links.has(me.id) ? { after_id: links.get(me.id) ?? null } : {}),
     })
     for (const [id, after] of links) if (id !== me.id) actions.patchTask(id, { after_id: after })
   }
 
-  /** 카드 바깥의 빈 곳에 놓으면 연속이 풀린다 */
-  const outside = (e: React.DragEvent): Task | null => {
-    const d = getDrag()
-    const me = d?.plan ? tree.byId.get(d.id) : undefined
-    if (!me || (e.target as HTMLElement).closest('[data-plan-id]')) return null
-    return me.after_id || tasks.some((t) => t.after_id === me.id) ? me : null
-  }
-
-  const ctx: Ctx = {
+  const ctx: PlanCtx = {
     drop,
     over: (e, t) => {
       const z = zoneOf(e, t)
+      e.stopPropagation()
       if (z) e.preventDefault()
+      if (over) setOver(null)
       if (z?.id !== drop?.id || z?.zone !== drop?.zone) setDrop(z)
     },
     put: (e, t) => {
       e.preventDefault()
+      e.stopPropagation()
       const z = zoneOf(e, t)
-      const me = tree.byId.get(getDrag()?.id ?? '')
+      const me = dragged()
       setDrop(null)
       setDrag(null)
       if (z && me) place(me, t, z.zone)
@@ -352,110 +201,273 @@ export default function PlanView({ tasks, tree, stats, today, actions, onOpen }:
         else n.add(id)
         return n
       }),
+    point: setPointed,
   }
 
-  function submit(e: React.FormEvent) {
-    e.preventDefault()
-    const t = title.trim()
-    if (!t) return
-    actions.addNode({ title: t, scale: opt.scale, key: opt.scale === 'life' ? stage : opt.key })
-    setTitle('')
+  /** 칸(기간·날짜) 위에 놓기. run이 null을 돌려주면 놓을 수 없다 */
+  const target = (id: string, run: (me: Task) => (() => void) | null) => ({
+    onDragOver: (e: React.DragEvent) => {
+      const me = dragged()
+      const ok = me && run(me)
+      e.stopPropagation()
+      if (ok) e.preventDefault()
+      if (drop) setDrop(null)
+      if (over !== (ok ? id : null)) setOver(ok ? id : null)
+    },
+    onDrop: (e: React.DragEvent) => {
+      e.stopPropagation()
+      const me = dragged()
+      const go = me && run(me)
+      setOver(null)
+      setDrag(null)
+      if (!go) return
+      e.preventDefault()
+      go()
+    },
+  })
+  const slot = (scale: Scale, key: string) =>
+    target(key + scale, (me) => {
+      if (me.scale !== scale) return null
+      if (taskPeriod(me) !== key) return () => toPeriod(me, key)
+      return linkedTo(me) ? () => release(me.id) : null
+    })
+  const lit = (id: string) => (over === id ? 'outline-2 outline-accent' : '')
+
+  const section = (scale: 'week' | 'month' | 'year', key: string, now: string, word: string) => {
+    const list = slotTasks(tasks, tree, scale, key)
+    const cur = key === now
+    const left = cur
+      ? tasks.filter((t) => {
+          const p = t.scale === scale && t.status === 'todo' ? taskPeriod(t) : null
+          return p !== null && p < now
+        })
+      : []
+    return (
+      <>
+        {list.length > 0 && <PlanList list={list} ctx={ctx} />}
+        {(scale !== 'week' || key >= now || list.length > 0) && (
+          <QuickAdd
+          hint={cur ? `${word} 이루고 싶은 것` : '계획 추가'}
+          onAdd={(title) => actions.addNode({ title, scale, key, sort_order: endSort() })}
+        />
+        )}
+        {left.length > 0 && (
+          <button
+            onClick={() => actions.moveMany(left, now)}
+            title={left.map((t) => t.title).join(', ')}
+            className="rounded-lg px-3 py-1.5 text-xs text-sub hover:bg-card hover:text-accent"
+          >
+            지난 계획 {left.length}개 이어서 하기
+          </button>
+        )}
+      </>
+    )
   }
 
-  const total = roots.length
+  const thisWeek = weekStart(today)
+  const thisMonth = monthStart(today)
+  const m = parseDate(month)
 
   return (
     <section
       onDragLeave={(e) => {
         if (e.currentTarget.contains(e.relatedTarget as Node | null)) return
         setDrop(null)
-        setReleasing(false)
+        setOver(null)
       }}
       onDragEnd={() => {
         setDrop(null)
-        setReleasing(false)
+        setOver(null)
       }}
-      onDragOver={(e) => {
-        const me = outside(e)
-        if (me) e.preventDefault()
-        if (me && drop) setDrop(null)
-        if (!!me !== releasing) setReleasing(!!me)
-      }}
-      onDrop={(e) => {
-        const me = outside(e)
-        setReleasing(false)
-        if (!me) return
-        e.preventDefault()
-        setDrag(null)
-        release(me.id)
-      }}
-      className="min-h-0 flex-1 space-y-4 overflow-y-auto px-[max(0.75rem,calc(50%-17.25rem))] py-3"
+      className="min-h-0 flex-1 overflow-y-auto px-[max(0.75rem,calc(50%-26rem))] py-3"
     >
-      {releasing && (
-        <div className="pointer-events-none sticky top-6 z-30 h-0">
-          <ReleaseBadge />
-        </div>
-      )}
-      <form onSubmit={submit} className="space-y-2 rounded-2xl border border-line bg-card p-3">
-        <p className="text-xs font-semibold text-sub">언제까지 이루고 싶나요?</p>
-        <div className="flex flex-wrap gap-1.5">
-          {opts.map((o) => (
-            <button
-              type="button"
-              key={o.id}
-              onClick={() => setOptId(o.id)}
-              className={`rounded-full px-3 py-1.5 text-sm transition-colors ${
-                optId === o.id ? 'bg-accent text-on-accent' : 'border border-line bg-paper text-sub hover:text-ink'
-              }`}
-            >
-              {o.label}
-            </button>
-          ))}
-        </div>
-        {opt.scale === 'life' && (
-          <div className="flex flex-wrap gap-1.5">
+      <details className="mb-2 rounded-2xl border border-line bg-card/60 px-3 py-2">
+        <summary className="cursor-pointer select-none text-sm font-semibold text-sub">
+          인생 목표 <span className="font-normal">{lifeCount || ''}</span>
+        </summary>
+        <div className="space-y-2 pt-2">
+          {stages.map((st) => {
+            const list = slotTasks(tasks, tree, 'life', st)
+            if (!list.length) return null
+            return (
+              <div key={st} {...slot('life', st)} className={`rounded-xl ${lit(`${st}life`)}`}>
+                <p className="mb-1 px-1 text-xs text-sub">{st}</p>
+                <PlanList list={list} ctx={ctx} />
+              </div>
+            )
+          })}
+          <div className="flex flex-wrap items-center gap-1.5">
             {stages.map((st) => (
               <button
-                type="button"
                 key={st}
                 onClick={() => setStage(st)}
+                aria-pressed={stage === st}
                 className={`rounded-full px-3 py-1 text-xs ${
-                  stage === st ? 'bg-ink text-paper' : 'border border-line bg-paper text-sub'
+                  stage === st ? 'bg-accent text-on-accent' : 'border border-line bg-paper text-sub'
                 }`}
               >
                 {st}
               </button>
             ))}
           </div>
-        )}
-        <input
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder="목표를 적고 Enter"
-          className="w-full rounded-lg border border-line bg-paper px-3 py-2.5 text-sm outline-none focus:border-accent"
-        />
-      </form>
+          <QuickAdd
+            hint={`${stage}에 이루고 싶은 것`}
+            onAdd={(title) => actions.addNode({ title, scale: 'life', key: stage, sort_order: endSort() })}
+          />
+        </div>
+      </details>
 
-      {SECTIONS.map(({ scale, title: heading }) => {
-        const list = sorted(scale)
-        if (list.length === 0) return null
-        return (
-          <div key={scale}>
-            <h3 className="mb-1.5 px-1 text-xs font-semibold text-sub">
-              {heading} <span className="font-normal">{list.length}</span>
-            </h3>
-            <SiblingList list={list} ctx={ctx} />
+      <div {...slot('year', year)} className={`mb-2 rounded-2xl border border-line bg-card/60 p-3 ${lit(`${year}year`)}`}>
+        <div className="mb-2 flex items-center gap-1">
+          <PageButton label="이전 해" onClick={() => setMonth(shiftKey('year', year, -1).slice(0, 4) + month.slice(4))}>
+            <IconChevronLeft />
+          </PageButton>
+          <h2 className="text-lg font-bold">{m.getFullYear()}년</h2>
+          <PageButton label="다음 해" onClick={() => setMonth(shiftKey('year', year, 1).slice(0, 4) + month.slice(4))}>
+            <IconChevronRight />
+          </PageButton>
+          <div className="ml-1 grid min-w-0 flex-1 grid-cols-6 gap-1 sm:grid-cols-12">
+            {Array.from({ length: 12 }, (_, i) => {
+              const key = shiftKey('month', year, i)
+              const list = tasks.filter((t) => t.scale === 'month' && t.target_month === key && t.status !== 'dropped')
+              const done = list.filter((t) => t.status === 'done').length
+              return (
+                <button
+                  key={key}
+                  onClick={() => setMonth(key)}
+                  aria-pressed={key === month}
+                  title={list.length ? `월간 계획 ${done}/${list.length}` : undefined}
+                  {...target(`chip${key}`, (me) =>
+                    me.scale === 'month' && taskPeriod(me) !== key ? () => toPeriod(me, key) : null,
+                  )}
+                  className={`flex h-8 flex-col items-center justify-center rounded-lg text-xs ${
+                    key === month
+                      ? 'bg-accent font-bold text-on-accent'
+                      : `hover:bg-paper ${key === thisMonth ? 'font-bold text-accent' : 'text-sub'}`
+                  } ${lit(`chip${key}`)}`}
+                >
+                  {i + 1}월
+                  <span
+                    className={`h-1 w-1 rounded-full ${
+                      list.length === 0 ? '' : key === month ? 'bg-on-accent' : 'bg-accent'
+                    }`}
+                  />
+                </button>
+              )
+            })}
           </div>
-        )
-      })}
+        </div>
+        {section('year', year, yearStart(today), '올해')}
+      </div>
 
-      {total === 0 && (
-        <p className="px-2 py-8 text-center text-sm text-sub">
-          아직 목표가 없습니다. 위에서 기간을 고르고 목표를 적어 보세요.
-          <br />
-          목표 오른쪽 <b>+</b>를 누르면 그 아래에 세부 계획을 만들 수 있습니다.
-        </p>
-      )}
+      <div
+        {...slot('month', month)}
+        className={`mb-3 rounded-2xl border-2 border-accent/30 bg-card/60 p-3 ${lit(`${month}month`)}`}
+      >
+        <div className="mb-2 flex items-center gap-1">
+          <PageButton label="이전 달" onClick={() => setMonth(shiftKey('month', month, -1))}>
+            <IconChevronLeft />
+          </PageButton>
+          <h2 className="text-2xl font-bold">{m.getMonth() + 1}월</h2>
+          <PageButton label="다음 달" onClick={() => setMonth(shiftKey('month', month, 1))}>
+            <IconChevronRight />
+          </PageButton>
+          {month !== thisMonth && (
+            <button
+              onClick={() => setMonth(thisMonth)}
+              className="ml-auto rounded-full bg-accent px-4 py-1.5 text-sm font-bold text-on-accent hover:bg-accent-hover"
+            >
+              이번 달
+            </button>
+          )}
+        </div>
+        {section('month', month, thisMonth, '이번 달에')}
+      </div>
+
+      <div className="mb-1 grid w-full grid-cols-7 text-center text-[11px] text-sub md:w-58" aria-hidden>
+        {WEEKDAYS.map((w, i) => (
+          <span key={w} className={dayTone(i)}>
+            {w}
+          </span>
+        ))}
+      </div>
+      <ul className="space-y-2">
+        {weeks.map((w, i) => {
+          const days = Array.from({ length: 7 }, (_, k) => addDays(w, k))
+          const sum = days.reduce(
+            (a, d) => ({ done: a.done + (byDate.get(d)?.done ?? 0), total: a.total + (byDate.get(d)?.total ?? 0) }),
+            { done: 0, total: 0 },
+          )
+          return (
+            <li key={w} data-week={w} className="flex flex-col gap-1.5 md:flex-row md:gap-3">
+              <div className="grid w-full shrink-0 grid-cols-7 self-start md:w-58 md:pt-2">
+                {days.map((d) => {
+                  const s = byDate.get(d)
+                  const all = s && s.done === s.total
+                  return (
+                    <button
+                      key={d}
+                      data-day={d}
+                      onClick={() => onDay(d)}
+                      title={s ? `${monthDay(d)}(${weekdayKo(d)}) 할 일 ${s.done}/${s.total}` : `${monthDay(d)}(${weekdayKo(d)})`}
+                      {...target(d, (me) => {
+                        if (me.scale === 'life') return null
+                        if (me.scale !== 'day')
+                          return () =>
+                            actions.addNode({
+                              title: me.title,
+                              scale: 'day',
+                              key: d,
+                              parent_id: me.id,
+                              sort_order: endSort(),
+                            })
+                        return me.scheduled_date === d ? null : () => actions.moveTask(me, d)
+                      })}
+                      className={`mx-auto flex h-8 w-8 flex-col items-center justify-center rounded-lg text-xs hover:bg-accent/10 ${
+                        d === today ? 'bg-accent! font-bold text-on-accent' : all ? 'bg-done' : dayTone(parseDate(d).getDay())
+                      } ${monthStart(d) === month ? '' : 'opacity-40'} ${
+                        related.has(d) ? 'outline-2 outline-flame' : lit(d)
+                      }`}
+                    >
+                      {parseDate(d).getDate()}
+                      <span
+                        className={`mt-0.5 h-1 w-4 overflow-hidden rounded-full ${
+                          s ? (d === today ? 'bg-on-accent/35' : 'bg-line') : ''
+                        }`}
+                      >
+                        {s && (
+                          <span
+                            className={`block h-full ${d === today ? 'bg-on-accent' : 'bg-accent'}`}
+                            style={{ width: `${(s.done / s.total) * 100}%` }}
+                          />
+                        )}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+              <div
+                {...slot('week', w)}
+                className={`min-w-0 flex-1 rounded-2xl border p-2 ${
+                  w === thisWeek ? 'border-accent/60 bg-today' : 'border-line bg-card/60'
+                } ${lit(`${w}week`)}`}
+              >
+                <div className="flex items-baseline gap-2 px-1 py-0.5">
+                  <h3 className="text-base font-bold">{i + 1}주차</h3>
+                  <span className="text-xs text-sub">
+                    {monthDay(w)} ~ {monthDay(days[6])}
+                  </span>
+                  <span className={`text-xs ${w === thisWeek ? 'font-bold text-accent' : 'text-sub'}`}>
+                    {weekRelative(w, today)}
+                  </span>
+                  {sum.done > 0 && <span className="ml-auto text-xs text-sub">할 일 {sum.done}개 완료</span>}
+                </div>
+                {section('week', w, thisWeek, '이번 주에')}
+              </div>
+            </li>
+          )
+        })}
+      </ul>
     </section>
   )
 }

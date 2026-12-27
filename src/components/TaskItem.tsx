@@ -41,7 +41,7 @@ function TaskItem({ row, today, actions, onOpen }: Props) {
         setDrag({ id: task.id, date, ghost: false, x: e.clientX })
       }}
       onDragEnd={() => setDrag(null)}
-      className="cursor-grab active:cursor-grabbing"
+      className={`cursor-grab active:cursor-grabbing ${isDone ? 'bg-done!' : ''}`}
     >
       <div className="flex items-center gap-2.5">
         <button
@@ -57,7 +57,7 @@ function TaskItem({ row, today, actions, onOpen }: Props) {
         <button onClick={() => onOpen(task)} className="min-w-0 flex-1 py-1 text-left">
           <span
             className={`block break-words text-[15px] leading-snug ${
-              isDone ? 'text-sub line-through' : row.blocked ? 'text-sub' : ''
+              isDone ? 'text-ink/65 line-through' : row.blocked ? 'text-sub' : ''
             }`}
           >
             {task.title}

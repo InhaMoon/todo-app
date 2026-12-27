@@ -12,6 +12,7 @@ import NodeSheet from './NodeSheet'
 import BacklogView from './BacklogView'
 import CleanupModal from './CleanupModal'
 import Logo from './Logo'
+import StatsView from './StatsView'
 import StreakCard from './StreakCard'
 
 interface Ask {
@@ -24,7 +25,9 @@ interface Ask {
 export default function Main({ userId, email }: { userId: string; email: string }) {
   const d = useAppData(userId)
   const [showSettings, setShowSettings] = useState(false)
-  const [tab, setTab] = useState<'planner' | 'plan' | 'backlog'>('planner')
+  const [tab, setTab] = useState<'planner' | 'plan' | 'backlog' | 'stats'>('planner')
+  /** 장기계획의 달력에서 고른 날짜. 없으면 오늘 */
+  const [startDate, setStartDate] = useState<string | null>(null)
   const [sheetId, setSheetId] = useState<string | null>(null)
   const { streak, checkedToday } = computeStreak(d.checkinDates, d.today)
 
@@ -154,6 +157,11 @@ export default function Main({ userId, email }: { userId: string; email: string 
   const verb = ask?.kind === 'drop' ? '포기' : ask?.kind === 'delete' ? '삭제' : '완료'
 
   const openNode = useCallback((t: { id: string }) => setSheetId(t.id), [])
+
+  const openDay = useCallback((date: string) => {
+    setStartDate(date)
+    setTab('planner')
+  }, [])
 
   const backlog = useMemo(
     () => tasks.filter((t) => t.scale === 'day' && t.status === 'todo' && !t.scheduled_date),
@@ -300,13 +308,24 @@ export default function Main({ userId, email }: { userId: string; email: string 
             tree={tree}
             stats={stats}
             today={d.today}
+            start={startDate ?? d.today}
             actions={actions}
             onOpen={openNode}
           />
         ) : (
           <div className="flex min-h-0 w-full flex-1 flex-col">
             {tab === 'plan' ? (
-              <PlanView tasks={tasks} tree={tree} stats={stats} today={d.today} actions={actions} onOpen={openNode} />
+              <PlanView
+                tasks={tasks}
+                tree={tree}
+                stats={stats}
+                today={d.today}
+                actions={actions}
+                onOpen={openNode}
+                onDay={openDay}
+              />
+            ) : tab === 'stats' ? (
+              <StatsView tasks={tasks} checkinDates={d.checkinDates} today={d.today} />
             ) : (
               <BacklogView tasks={backlog} tree={tree} today={d.today} actions={actions} onOpen={openNode} />
             )}
@@ -316,14 +335,18 @@ export default function Main({ userId, email }: { userId: string; email: string 
         <nav className="flex border-t border-line bg-card pb-[env(safe-area-inset-bottom)] md:order-[-1] md:justify-center md:gap-2 md:border-b md:border-t-0 md:px-3 md:pb-0">
           {(
             [
-              ['planner', '플래너'],
-              ['plan', '계획'],
-              ['backlog', `나중에 ${backlog.filter((t) => !recent.has(t.id)).length}`],
+              ['planner', '일일계획'],
+              ['plan', '장기계획'],
+              ['backlog', `대기 ${backlog.filter((t) => !recent.has(t.id)).length}`],
+              ['stats', '통계'],
             ] as const
           ).map(([k, label]) => (
             <button
               key={k}
-              onClick={() => setTab(k)}
+              onClick={() => {
+                setStartDate(null)
+                setTab(k)
+              }}
               className={`flex-1 py-3 text-sm font-medium transition-colors md:flex-none md:px-6 md:py-2 ${
                 tab === k ? 'text-accent' : 'text-sub hover:text-ink'
               }`}

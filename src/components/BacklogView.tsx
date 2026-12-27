@@ -40,8 +40,8 @@ export default function BacklogView({ tasks, tree, today, actions, onOpen }: Pro
   return (
     <section className="w-full flex-1 space-y-4 overflow-y-auto px-[max(1rem,calc(50%-17rem))] py-4">
       <div>
-        <h2 className="text-lg font-semibold">나중에</h2>
-        <p className="text-sm text-sub">날짜를 정하지 않은 할 일. "나중에"로 보낸 항목이 여기에 모입니다.</p>
+        <h2 className="text-lg font-semibold">대기</h2>
+        <p className="text-sm text-sub">날짜를 정하지 않은 할 일이 쉬어 가는 곳입니다. 급하지 않아도 괜찮습니다.</p>
       </div>
       <form onSubmit={submit}>
         <input
@@ -123,7 +123,7 @@ export default function BacklogView({ tasks, tree, today, actions, onOpen }: Pro
               )}
             </FamilyCard>
           ))}
-          {tasks.length === 0 && <li className="py-6 text-center text-sm text-sub">나중에 할 일이 없습니다.</li>}
+          {tasks.length === 0 && <li className="py-6 text-center text-sm text-sub">대기 중인 할 일이 없습니다.</li>}
         </ul>
       </div>
     </section>

@@ -62,12 +62,12 @@ export function RowShell({
   ...rest
 }: { row: Row; className?: string } & ComponentPropsWithoutRef<'li'>) {
   const gap = row.linked ? 8 : 0
-  const line = 'pointer-events-none absolute border-accent/40'
+  const line = 'pointer-events-none absolute border-tree'
   return (
     <li
       {...rest}
       style={{ paddingLeft: 10 + row.depth * INDENT, paddingTop: 8 + gap }}
-      className={`relative pb-2 pr-2.5 ${className}`}
+      className={`relative pb-2 pr-2.5 ${row.depth % 2 ? 'bg-stripe' : ''} ${className}`}
     >
       {row.guides.map(
         (on, i) => on && <span key={i} className={`${line} inset-y-0 border-l-2`} style={{ left: 21 + i * INDENT }} />,

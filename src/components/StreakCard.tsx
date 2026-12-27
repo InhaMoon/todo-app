@@ -1,4 +1,4 @@
-import { addDays, computeStreak, parseDate } from '../lib/dates'
+import { addDays, computeStreak, parseDate, weekStart } from '../lib/dates'
 import { IconFlame } from './Icons'
 
 const INITIALS = 'SMTWTFS'
@@ -13,7 +13,7 @@ interface Props {
 export default function StreakCard({ checkinDates, today, done, total }: Props) {
   const { streak, checkedToday } = computeStreak(checkinDates, today)
   const set = new Set(checkinDates)
-  const week = Array.from({ length: 7 }, (_, i) => addDays(today, i - parseDate(today).getDay()))
+  const week = Array.from({ length: 7 }, (_, i) => addDays(weekStart(today), i))
   const pct = total ? done / total : 0
   const R = 13
   const C = 2 * Math.PI * R

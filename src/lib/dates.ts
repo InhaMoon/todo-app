@@ -56,9 +56,10 @@ export function computeStreak(dates: string[], today: string) {
   return { streak, checkedToday }
 }
 
+/** 한 주는 일요일에 시작한다 */
 export function weekStart(date: string): string {
   const d = parseDate(date)
-  d.setDate(d.getDate() - ((d.getDay() + 6) % 7))
+  d.setDate(d.getDate() - d.getDay())
   return formatDate(d)
 }
 
@@ -93,9 +94,10 @@ export function weekRelative(key: string, today: string): string {
   return weekWord(daysBetween(weekStart(today), key) / 7)
 }
 
-/** "토요일" / "2주 후 금요일" / "1주 전 월요일" — 요일에 주 단위 상대 표현을 합친 라벨 */
+/** "토요일" / "2주 후 금요일" / "1주 전 월요일". 앞뒤 6일 이내는 요일만 쓴다 */
 export function weekdayRel(date: string, today: string): string {
   const n = Math.round(daysBetween(weekStart(today), weekStart(date)) / 7)
   const w = `${weekdayKo(date)}요일`
-  return n === 0 ? w : n > 0 ? `${n}주 후 ${w}` : `${-n}주 전 ${w}`
+  if (n === 0 || Math.abs(daysBetween(today, date)) < 7) return w
+  return n > 0 ? `${n}주 후 ${w}` : `${-n}주 전 ${w}`
 }

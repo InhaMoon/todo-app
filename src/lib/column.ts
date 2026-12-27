@@ -4,7 +4,7 @@ import type { Task, TaskEvent } from './types'
 
 /** 날짜 칸의 크기와 모양 (빈 자리 표시도 같은 크기) */
 export const COLUMN_BOX =
-  'flex h-full shrink-0 min-w-0 basis-[84%] snap-center flex-col rounded-2xl border p-3 transition-colors md:w-[min(512px,84vw)] md:basis-[min(512px,84vw)]'
+  'flex min-w-0 w-[84vw] shrink-0 snap-center flex-col rounded-2xl border p-3 transition-colors md:w-[min(512px,84vw)]'
 
 export interface Ghost {
   task: Task
@@ -29,6 +29,8 @@ export interface Row extends ColNode {
   before: Task | null
   /** 바깥 단계별로 세로선이 아래 형제까지 이어지는지 */
   guides: boolean[]
+  /** 이 칸에 없는 하위 계획 안내. 예: "다른 날 2개" */
+  away: string
 }
 
 export interface Block {
@@ -59,6 +61,19 @@ export function parentIn(nodes: Map<string, ColNode>, task: Task, ghost: boolean
   const p = task.parent_id ? nodes.get(task.parent_id) : undefined
   if (!p || p.id === task.id || (p.ghost && !ghost)) return null
   return p.id
+}
+
+/** 다른 칸에 남아 있는 하위 계획 수를 짧게 */
+function awayLabel(nodes: Map<string, ColNode>, tree: Tree, id: string): string {
+  let dated = 0
+  let later = 0
+  for (const k of tree.children.get(id) ?? []) {
+    const here = nodes.get(k.id)
+    if (k.status !== 'todo' || (here && !here.ghost)) continue
+    if (k.scheduled_date) dated++
+    else later++
+  }
+  return [dated && `다른 날 ${dated}개`, later && `나중에 ${later}개`].filter(Boolean).join(' · ')
 }
 
 /** 한 칸의 항목을 상위-하위가 붙은 묶음으로 구성. sink=true 면 전부 끝난 묶음을 아래로 내린다 */
@@ -113,7 +128,16 @@ export function buildColumn(tasks: Task[], ghosts: Ghost[], tree: Tree, sink: bo
     const walk = (n: ColNode, depth: number, last: boolean, linked: boolean, guides: boolean[]) => {
       const pred = !n.ghost && n.task.status === 'todo' && n.task.after_id ? tree.byId.get(n.task.after_id) : undefined
       const blocked = pred?.status === 'todo'
-      rows.push({ ...n, depth, last, linked, guides, blocked, before: blocked && !linked ? pred : null })
+      rows.push({
+        ...n,
+        depth,
+        last,
+        linked,
+        guides,
+        blocked,
+        before: blocked && !linked ? pred : null,
+        away: n.ghost ? '' : awayLabel(nodes, tree, n.id),
+      })
       const kids = children.get(n.id) ?? []
       const next = depth > 0 ? [...guides, !last] : guides
       kids.forEach((k, i) => walk(k, depth + 1, i === kids.length - 1, i > 0 && prevOf(k) === kids[i - 1].id, next))
@@ -143,7 +167,10 @@ export function buildColumn(tasks: Task[], ghosts: Ghost[], tree: Tree, sink: bo
 }
 
 /** 항목 하나의 이동 이력 → 지나온 날짜와 다음 날짜. 되돌아온 구간은 지운다 */
-export function movePath(events: TaskEvent[], current: string | null): { from: string; to: string; sort: number | null }[] {
+export function movePath(
+  events: TaskEvent[],
+  current: string | null,
+): { from: string; to: string; sort: number | null }[] {
   let path: { at: string; to: string | null; sort: number | null }[] = []
   for (const e of events) {
     if (!e.from_date || !e.to_date || e.from_date === e.to_date) continue

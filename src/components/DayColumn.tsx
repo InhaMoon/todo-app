@@ -71,7 +71,7 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
         setDrag({ id: row.id, date, ghost: true })
       }}
       onDragEnd={() => setDrag(null)}
-      className="flex cursor-grab items-center gap-2 bg-warn/5 active:cursor-grabbing"
+      className={`flex cursor-grab items-center gap-2 active:cursor-grabbing ${row.depth % 2 ? '' : 'bg-warn/5'}`}
     >
       <span className="min-w-0 flex-1 truncate text-sm text-sub line-through decoration-warn/60">{row.task.title}</span>
       <button
@@ -90,45 +90,50 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
       data-date={date}
       {...handlers}
       className={`${COLUMN_BOX} ${
-        isToday ? 'border-accent/60 bg-accent/5' : 'border-line bg-paper'
+        isToday ? 'border-accent/60 bg-today' : 'border-line bg-paper'
       } ${drop ? 'outline-2 outline-accent' : ''}`}
     >
-      <header className="mb-3">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <span className="text-2xl font-bold leading-none tracking-tight">
-              {d.getMonth() + 1}월 {d.getDate()}일
-            </span>
+      <div
+        data-col-head
+        className={`sticky top-0 z-30 -mx-3 -mt-3 rounded-t-2xl px-3 pb-2 pt-3 ${isToday ? 'bg-today' : 'bg-paper'}`}
+      >
+        <header className="mb-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+              <span className="text-2xl font-bold leading-none tracking-tight">
+                {d.getMonth() + 1}월 {d.getDate()}일
+              </span>
+              <span
+                className={`text-sm font-medium ${
+                  d.getDay() === 0 ? 'text-danger' : d.getDay() === 6 ? 'text-sat' : 'text-sub'
+                }`}
+              >
+                {weekdayRel(date, today)}
+              </span>
+            </div>
             <span
-              className={`text-sm font-medium ${
-                d.getDay() === 0 ? 'text-danger' : d.getDay() === 6 ? 'text-sat' : 'text-sub'
+              className={`shrink-0 rounded-full px-3 py-1.5 text-sm font-bold ${
+                isToday ? 'bg-accent text-on-accent' : 'border border-line bg-card text-ink'
               }`}
             >
-              {weekdayRel(date, today)}
+              {relativeShort(date, today)}
             </span>
           </div>
-          <span
-            className={`shrink-0 rounded-full px-3 py-1.5 text-sm font-bold ${
-              isToday ? 'bg-accent text-on-accent' : 'border border-line bg-card text-ink'
-            }`}
-          >
-            {relativeShort(date, today)}
-          </span>
-        </div>
-        <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-line">
-          <div className="h-full rounded-full bg-accent transition-all duration-300" style={{ width: `${pct}%` }} />
-        </div>
-        <p className="mt-1 text-xs text-sub">{total === 0 ? '비어 있음' : `${done.length}/${total} 완료`}</p>
-      </header>
+          <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-line">
+            <div className="h-full rounded-full bg-accent transition-all duration-300" style={{ width: `${pct}%` }} />
+          </div>
+          <p className="mt-1 text-xs text-sub">{total === 0 ? '비어 있음' : `${done.length}/${total} 완료`}</p>
+        </header>
 
-      <form onSubmit={submit} className="mb-2">
-        <input
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder="+ 할 일 추가"
-          className="w-full rounded-lg border border-dashed border-line bg-transparent px-3 py-2.5 text-sm outline-none transition-colors focus:border-accent focus:bg-card"
-        />
-      </form>
+        <form onSubmit={submit}>
+          <input
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="+ 할 일 추가"
+            className="w-full rounded-lg border border-dashed border-line bg-transparent px-3 py-2.5 text-sm outline-none transition-colors focus:border-accent focus:bg-card"
+          />
+        </form>
+      </div>
 
       {isPast && todo.length > 0 && (
         <button
@@ -139,7 +144,7 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
         </button>
       )}
 
-      <div ref={body} data-col-body className="relative min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-0.5">
+      <div ref={body} data-col-body className="relative flex-1 space-y-1.5">
         {drop && drop.mode === 'line' && <DropLine y={drop.y} left={drop.left} release={drop.release} />}
         {drop && drop.mode !== 'line' && (
           <div className="absolute right-0 z-20" style={{ top: drop.y, left: drop.left, height: drop.h }}>

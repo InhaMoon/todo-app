@@ -13,12 +13,16 @@
   --color-sat: #2563eb;
   --color-flame: #f26a1b;
   --color-on-accent: #ffffff;
+  --color-stripe: #eef0f4;
+  --color-today: color-mix(in srgb, var(--color-accent) 5%, var(--color-paper));
+  --color-tree: color-mix(in srgb, var(--color-sub) 45%, var(--color-card));
 }
 
 :root {
   color-scheme: light;
 }
 [data-theme='green'] {
+  --color-stripe: #f0ece2;
   --color-flame: #a65a24;
   --color-paper: #f4f1ea;
   --color-card: #fdfcf8;
@@ -33,6 +37,7 @@
 }
 /* 흑백에서는 화살표를 색 대신 밝기로 구분한다 */
 [data-theme='white'] {
+  --color-stripe: #eeeeee;
   --color-flame: #141414;
   --color-paper: #f4f4f4;
   --color-card: #ffffff;
@@ -52,6 +57,7 @@
   --tone-5: #707070;
 }
 [data-theme='black'] {
+  --color-stripe: #28282b;
   --color-flame: #e39a5c;
   color-scheme: dark;
   --color-sat: #74a9ff;
@@ -67,6 +73,7 @@
   --color-on-accent: #121213;
 }
 [data-theme='neon'] {
+  --color-stripe: #22183e;
   --color-flame: #ff4fd8;
   color-scheme: dark;
   --color-sat: #74a9ff;

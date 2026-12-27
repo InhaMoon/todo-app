@@ -7,6 +7,8 @@ import type { Stat, Tree } from '../lib/tree'
 import type { Task, TaskEvent } from '../lib/types'
 import DayColumn from './DayColumn'
 import { COLUMN_BOX } from '../lib/column'
+import { getDrag } from '../lib/dnd'
+import { useDragPaging } from '../hooks/useDragPaging'
 import { useRecentDrops } from '../lib/drops'
 import GoalsStrip from './GoalsStrip'
 import RolloverArrows, { type RolloverLink } from './RolloverArrows'
@@ -17,6 +19,9 @@ const EMPTY_GHOSTS: Ghost[] = []
 
 /** 보고 있는 날짜에서 이만큼 떨어진 칸까지만 내용을 그린다 */
 const NEAR = 4
+
+/** 끌면서 옆 날짜로 넘어가는 데 걸리는 시간 */
+const PAGE_MS = 280
 
 const DAY_TONE: Record<string, string> = { 일: 'text-danger', 토: 'text-sat' }
 
@@ -96,6 +101,9 @@ export default function TodayView({ tasks, events, tree, stats, today, actions, 
 
   const { items: recent } = useRecentDrops()
   const scroller = useRef<HTMLDivElement>(null)
+  const track = useRef<HTMLDivElement>(null)
+  /** 끌고 있는 항목이 있던 날짜. 그 칸이 사라지면 끌기가 끊기므로 계속 그린다 */
+  const [dragDate, setDragDate] = useState<string | null>(null)
   const strip = useRef<HTMLDivElement>(null)
   const raf = useRef(0)
   const [focus, setFocus] = useState(today)
@@ -122,7 +130,7 @@ export default function TodayView({ tasks, events, tree, stats, today, actions, 
       const mid = box.scrollLeft + box.clientWidth / 2
       let best = ''
       let bestD = Infinity
-      for (const child of box.querySelectorAll<HTMLElement>(':scope > [data-date]')) {
+      for (const child of box.querySelectorAll<HTMLElement>('[data-date]')) {
         const d = Math.abs(child.offsetLeft + child.offsetWidth / 2 - mid)
         if (d < bestD) {
           bestD = d
@@ -151,6 +159,45 @@ export default function TodayView({ tasks, events, tree, stats, today, actions, 
   }, [focus, scrollToDate])
 
   const onJump = useCallback((date: string) => scrollToDate(date, true), [scrollToDate])
+
+  const focusRef = useRef(focus)
+  useEffect(() => {
+    focusRef.current = focus
+  }, [focus])
+  // 끄는 중에는 브라우저의 부드러운 스크롤이 동작하지 않아 직접 옮긴다
+  const page = useCallback((dir: 1 | -1) => {
+    const box = scroller.current
+    const el = box?.querySelector<HTMLElement>(`[data-date="${addDays(focusRef.current, dir)}"]`)
+    if (!box || !el) return
+    const from = box.scrollLeft
+    const to = el.offsetLeft - (box.clientWidth - el.offsetWidth) / 2
+    const start = performance.now()
+    box.style.scrollSnapType = 'none'
+    const step = (now: number) => {
+      const k = Math.min(1, Math.max(0, (now - start) / PAGE_MS))
+      box.scrollLeft = from + (to - from) * (1 - (1 - k) ** 3)
+      if (k < 1) requestAnimationFrame(step)
+      else box.style.scrollSnapType = ''
+    }
+    requestAnimationFrame(step)
+  }, [])
+  useDragPaging(scroller, page)
+
+  // 긴 날을 내려 보다가 짧은 날로 넘기면 빈 곳만 보이므로 맨 위로 올린다
+  useEffect(() => {
+    const box = scroller.current
+    if (!box) return
+    const onEnd = () => {
+      if (getDrag() || box.scrollTop === 0) return
+      const col = box.querySelector(`[data-date="${focusRef.current}"]`)
+      const head = col?.querySelector('[data-col-head]')
+      const end = col?.querySelector('[data-col-body]')?.lastElementChild
+      if (head && (!end || end.getBoundingClientRect().bottom < head.getBoundingClientRect().bottom + 24))
+        box.scrollTo({ top: 0, behavior: 'smooth' })
+    }
+    box.addEventListener('scrollend', onEnd)
+    return () => box.removeEventListener('scrollend', onEnd)
+  }, [])
 
   const stat = (d: string) => {
     const list = (byDate.get(d) ?? []).filter((t) => t.status !== 'dropped' && !recent.has(t.id))
@@ -196,14 +243,14 @@ export default function TodayView({ tasks, events, tree, stats, today, actions, 
           {days.map((d) => {
             const s = stat(d)
             const isFocus = d === focus
-            const isMon = weekdayKo(d) === '월'
+            const isSun = weekdayKo(d) === '일'
             return (
               <button
                 key={d}
                 data-chip={d}
                 onClick={() => scrollToDate(d, true)}
                 className={`flex w-10 shrink-0 flex-col items-center rounded-lg py-1 text-center transition-colors ${
-                  isMon ? 'ml-1.5' : ''
+                  isSun ? 'ml-1.5' : ''
                 } ${isFocus ? 'bg-accent text-on-accent' : d === today ? 'bg-accent/10 text-accent' : 'hover:bg-card'}`}
               >
                 <span className={`text-[10px] ${isFocus ? 'opacity-80' : (DAY_TONE[weekdayKo(d)] ?? 'opacity-80')}`}>
@@ -243,14 +290,17 @@ export default function TodayView({ tasks, events, tree, stats, today, actions, 
 
       <GoalsStrip tasks={tasks} focus={focus} stats={stats} actions={actions} onOpen={onOpen} />
 
-      <div className="min-h-0 flex-1 overflow-hidden">
-        <div
-          ref={scroller}
-          onScroll={onScroll}
-          className="relative flex h-full snap-x snap-mandatory gap-5 overflow-x-auto px-3 py-3 md:gap-12 md:px-5"
-        >
+      <div
+        ref={scroller}
+        onScroll={onScroll}
+        onDragStart={() => setDragDate(getDrag()?.date ?? null)}
+        onDragEnd={() => setDragDate(null)}
+        onDropCapture={() => setDragDate(null)}
+        className="isolate min-h-0 flex-1 snap-x snap-mandatory overflow-auto overscroll-contain"
+      >
+        <div ref={track} className="relative flex min-h-full w-max gap-5 px-3 py-3 md:gap-12 md:px-5">
           {days.map((d, i) => {
-            if (Math.abs(i - focusAt) > NEAR)
+            if (Math.abs(i - focusAt) > NEAR && d !== dragDate)
               return <section key={d} data-date={d} className={`${COLUMN_BOX} border-line bg-paper`} />
             return (
               <DayColumn
@@ -267,7 +317,7 @@ export default function TodayView({ tasks, events, tree, stats, today, actions, 
               />
             )
           })}
-          <RolloverArrows boxRef={scroller} links={links} />
+          <RolloverArrows boxRef={track} links={links} />
         </div>
       </div>
     </div>

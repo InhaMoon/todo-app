@@ -63,6 +63,11 @@ function TaskItem({ row, today, actions, draggable, onOpen }: Props) {
           >
             {task.title}
           </span>
+          {row.away && (
+            <span className="mt-1 inline-block rounded-full bg-accent/10 px-2 py-0.5 text-[11px] font-semibold text-accent">
+              하위 {row.away}
+            </span>
+          )}
           {row.before && <BeforeLabel task={row.before} today={today} />}
         </button>
       </div>
@@ -79,6 +84,7 @@ function sameRow(a: Row, b: Row) {
     a.linked === b.linked &&
     a.blocked === b.blocked &&
     a.before === b.before &&
+    a.away === b.away &&
     a.guides.length === b.guides.length &&
     a.guides.every((g, i) => g === b.guides[i])
   )

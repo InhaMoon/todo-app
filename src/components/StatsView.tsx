@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { fetchAll } from '../lib/actions'
 import { addDays, computeStreak, monthDay, weekStart, weekdayKo } from '../lib/dates'
-import { REC_COLUMNS, doneDate, longestStreak, milestone, rangeOf, tally, type Range, type Rec } from '../lib/record'
+import { REC_COLUMNS, doneDate, milestone, rangeOf, tally, type Range, type Rec } from '../lib/record'
 import { supabase } from '../lib/supabase'
 import type { Scale, Task } from '../lib/types'
 import { IconFlame } from './Icons'
@@ -109,8 +109,7 @@ export default function StatsView({
     }
   }, [recs, today])
 
-  const { streak } = computeStreak(checkinDates, today)
-  const longest = useMemo(() => longestStreak(checkinDates), [checkinDates])
+  const { streak, longest } = useMemo(() => computeStreak(checkinDates, today), [checkinDates, today])
   const next = milestone(all.done)
   const span = rangeOf(range, today)
   const week = weekStart(today)
@@ -182,7 +181,7 @@ export default function StatsView({
         </div>
         <ul className="space-y-3">
           {PLANS.map(({ scale, label }) => {
-            const s = tally(recs, scale, span)
+            const s = tally(recs, scale, span, today)
             const pct = s.total ? Math.round((s.done / s.total) * 100) : 0
             return (
               <li key={scale} data-stat={scale}>

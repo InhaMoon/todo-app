@@ -22,7 +22,19 @@ export interface Task {
   updated_at: string
   /** 삭제한 시각. 잠시 되돌릴 수 있게 두었다가 완전히 지운다 */
   deleted_at: string | null
+  /** 반복 규칙이 만든 항목 */
+  repeat_id: string | null
 }
+
+/** 반복 규칙: 매주 정한 요일(0 = 일요일) 또는 매월 정한 날짜 */
+export interface Repeat {
+  id: string
+  title: string
+  days: number[] | null
+  month_day: number | null
+}
+
+export type Rule = Pick<Repeat, 'days' | 'month_day'>
 
 export interface TaskEvent {
   id: string

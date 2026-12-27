@@ -37,12 +37,14 @@ function lastDay(scale: Scale, key: string): string {
 }
 
 /** 기간에 걸치는 계획의 완료/전체. 포기한 것은 세지 않는다 */
-export function tally(recs: Rec[], scale: Scale, [from, to]: [string, string]) {
+export function tally(recs: Rec[], scale: Scale, [from, to]: [string, string], today: string) {
   let done = 0
   let total = 0
   for (const t of recs) {
     const key = t.scale === scale && t.status !== 'dropped' ? taskPeriod(t as Task) : null
     if (!key || key > to || lastDay(scale, key) < from) continue
+    // 아직 오지 않은 날의 할 일은 못 한 일이 아니다
+    if (scale === 'day' && key > today && t.status !== 'done') continue
     total++
     if (t.status === 'done') done++
   }
@@ -52,18 +54,6 @@ export function tally(recs: Rec[], scale: Scale, [from, to]: [string, string]) {
 /** 해낸 날: 할 일이 놓인 날짜, 없으면 완료를 누른 날 */
 export const doneDate = (t: Rec): string | null =>
   t.status !== 'done' ? null : (t.scheduled_date ?? (t.completed_at ? formatDate(new Date(t.completed_at)) : null))
-
-export function longestStreak(dates: string[]): number {
-  let best = 0
-  let run = 0
-  let prev = ''
-  for (const d of [...new Set(dates)].sort()) {
-    run = prev && addDays(prev, 1) === d ? run + 1 : 1
-    best = Math.max(best, run)
-    prev = d
-  }
-  return best
-}
 
 const STEPS = [10, 30, 50, 100, 200, 300, 500, 700, 1000]
 

@@ -42,12 +42,19 @@ final class Today {
         return date(now, startHour, zone).plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() + startHour * 3600_000L;
     }
 
-    /** 오늘 미출석이면 어제까지의 연속 일수 */
+    /** 연속 일수. 오늘 미출석이면 어제까지의 값. 빠진 날은 보호권(7일마다 1개, 최대 2개)이 있으면 하나를 써서 넘긴다 */
     static int streak(Set<String> dates, LocalDate today) {
-        LocalDate d = dates.contains(today.toString()) ? today : today.minusDays(1);
-        int n = 0;
-        for (; dates.contains(d.toString()); d = d.minusDays(1)) n++;
-        return n;
+        int streak = 0;
+        int shields = 0;
+        String first = dates.stream().min(Comparator.naturalOrder()).orElse(today.toString());
+        for (LocalDate d = LocalDate.parse(first); !d.isAfter(today); d = d.plusDays(1)) {
+            if (dates.contains(d.toString())) {
+                if (++streak % 7 == 0) shields = Math.min(2, shields + 1);
+            } else if (d.equals(today)) break;
+            else if (shields > 0) shields--;
+            else streak = 0;
+        }
+        return streak;
     }
 
     /** 전부 끝난 묶음은 아래로. 하위는 상위 바로 밑에 놓은 순서대로, 연속 계획은 이어서 */

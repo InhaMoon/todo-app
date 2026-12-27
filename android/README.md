@@ -5,3 +5,4 @@
 - 업데이트는 같은 서명 키로 만들고 `versionCode` 를 올려야 설치된다. 서명 파일은 git 에 올리지 않는다
 - 서명 키를 바꾸면 `public/.well-known/assetlinks.json` 의 지문도 바꾼다 (웹을 주소창 없이 여는 데 쓴다)
 - 푸시: `app/google-services.json`(git 에 올리지 않음)이 있어야 빌드된다. 서버 쪽은 `db/008_push.sql` 과 `supabase/functions/push`
+- 출석 알림: 8:00, 12:30, 18:30, 22:00 에 `Remind` 가 동기화한 뒤 출석 전이면 띄운다. 출석 기준은 `db/009_attendance_repeats.sql`, 대사와 표정은 `Mood`

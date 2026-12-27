@@ -1,10 +1,11 @@
-import type { Task, TaskEvent } from './types'
+import type { Repeat, Task, TaskEvent } from './types'
 
 export interface Snapshot {
   tasks: Task[]
   events: TaskEvent[]
   checkins: string[]
   dayStartHour: number
+  repeats?: Repeat[]
 }
 
 const PREFIX = 'cache:'

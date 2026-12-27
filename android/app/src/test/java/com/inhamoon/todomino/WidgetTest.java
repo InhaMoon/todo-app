@@ -23,6 +23,7 @@ import okhttp3.mockwebserver.RecordedRequest;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -47,6 +48,8 @@ public class WidgetTest {
     private int tokenStatus = 200;
     private boolean down;
     private int enrolled;
+    private boolean attended = true;
+    private int late;
     private LocalDate today;
 
     private JSONObject task(String id, String title, String status, LocalDate day, String parent, String after, int sort) throws Exception {
@@ -96,7 +99,11 @@ public class WidgetTest {
                 } else if (path.contains("user_settings")) out = "[{\"day_start_hour\":2}]";
                 else if (path.contains("checkins")) {
                     JSONArray a = new JSONArray();
-                    for (int i = 0; i < 3; i++) a.put(new JSONObject().put("date", today.minusDays(i).toString()));
+                    for (int i = attended ? 0 : 1; i < 3; i++) a.put(new JSONObject().put("date", today.minusDays(i).toString()));
+                    out = a.toString();
+                } else if (path.contains("lt.")) {
+                    JSONArray a = new JSONArray();
+                    for (int i = 0; i < late; i++) a.put(new JSONObject().put("id", "late" + i));
                     out = a.toString();
                 } else if (path.contains("/tasks")) out = tasks.toString();
             } catch (Exception e) {
@@ -118,10 +125,10 @@ public class WidgetTest {
         return Today.rows(store.tasks()).stream().map(r -> r.task.id + r.depth + (r.task.done ? "+" : "")).collect(Collectors.joining(" "));
     }
 
-    private View draw(String name, boolean wide, int w, int h) throws Exception {
+    private View draw(String name, boolean wide, boolean tall, int w, int h) throws Exception {
         float d = context.getResources().getDisplayMetrics().density;
         FrameLayout parent = new AppWidgetHostView(context);
-        View v = TodayWidget.view(context, wide).apply(context, parent);
+        View v = TodayWidget.view(context, wide, tall).apply(context, parent);
         parent.addView(v, new ViewGroup.LayoutParams(-1, -1));
         parent.measure(MeasureSpec.makeMeasureSpec((int) (w * d), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec((int) (h * d), MeasureSpec.EXACTLY));
         parent.layout(0, 0, parent.getMeasuredWidth(), parent.getMeasuredHeight());
@@ -190,6 +197,95 @@ public class WidgetTest {
         assertEquals("a0 b1 c1 d0+ e0+", order());
     }
 
+    private Mood mood(int hour) {
+        return Mood.of(store, LocalTime.of(hour, 0));
+    }
+
+    @Test
+    public void countsShields() {
+        LocalDate t = LocalDate.of(2026, 12, 27);
+        java.util.function.Function<String, Integer> run = s -> {
+            java.util.Set<String> d = new java.util.HashSet<>();
+            for (int i = 0; i < s.length(); i++) if (s.charAt(i) == 'x') d.add(t.minusDays(s.length() - 1 - i).toString());
+            return Today.streak(d, t);
+        };
+        assertEquals(0, (int) run.apply("."));
+        assertEquals(3, (int) run.apply("xxx."));
+        assertEquals("보호권이 없으면 끊긴다", 1, (int) run.apply("xxxxxx.x"));
+        assertEquals("7일이면 하루를 막는다", 8, (int) run.apply("xxxxxxx.x"));
+        assertEquals(1, (int) run.apply("xxxxxxx..x"));
+        assertEquals("최대 2개", 1, (int) run.apply("xxxxxxxxxxxxxxxxxxxxx...x"));
+        assertEquals(22, (int) run.apply("xxxxxxxxxxxxxxxxxxxxx..x"));
+    }
+
+    @Test
+    public void moodFollowsAttendance() throws Exception {
+        attended = false;
+        late = 2;
+        signInAndSync();
+        assertFalse("지난 할 일이 남으면 출석 전", mood(9).attended);
+        assertEquals(2, mood(9).streak);
+        assertTrue(mood(9).line, mood(9).line.contains("2개"));
+        late = 0;
+        SyncJob.sync(context);
+        assertTrue("오늘 하나를 끝냈고 지난 것이 없다", mood(9).attended);
+        assertEquals(3, mood(9).streak);
+        store.setDone("d", false);
+        assertFalse(mood(9).attended);
+        assertEquals(R.drawable.mino_calm, mood(9).face);
+        assertEquals(R.drawable.mino_panic, mood(23).face);
+        assertEquals(R.drawable.mino_panic, mood(1).face);
+        for (String id : new String[] {"a", "b", "c", "d", "e"}) store.setDone(id, true);
+        assertEquals(R.drawable.mino_proud, mood(23).face);
+    }
+
+    @Test
+    public void remindsOnlyBeforeAttendance() throws Exception {
+        org.robolectric.shadows.ShadowNotificationManager m = org.robolectric.Shadows.shadowOf(context.getSystemService(android.app.NotificationManager.class));
+        attended = false;
+        late = 1;
+        signInAndSync();
+        Remind.notify(context, LocalTime.of(8, 0));
+        assertEquals("허락 전에는 띄우지 않는다", 0, m.size());
+        org.robolectric.Shadows.shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS);
+        Remind.notify(context, LocalTime.of(8, 0));
+        assertEquals(1, m.size());
+        assertTrue(m.getAllNotifications().get(0).extras.getString("android.title").contains("2일 연속"));
+        late = 0;
+        SyncJob.sync(context);
+        TodayWidget.renderAll(context);
+        assertEquals("출석하면 치운다", 0, m.size());
+        Remind.notify(context, LocalTime.of(12, 30));
+        assertEquals(0, m.size());
+
+        java.time.ZonedDateTime d = java.time.ZonedDateTime.of(2026, 12, 31, 7, 0, 0, 0, java.time.ZoneId.of("Asia/Seoul"));
+        assertEquals(d.withHour(8).toInstant().toEpochMilli(), Remind.next(d));
+        assertEquals(d.withHour(12).withMinute(30).toInstant().toEpochMilli(), Remind.next(d.withHour(8)));
+        assertEquals(d.plusDays(1).withHour(8).toInstant().toEpochMilli(), Remind.next(d.withHour(22)));
+    }
+
+    @Test
+    @Config(qualifiers = "ko-w411dp-h891dp-xhdpi")
+    public void drawsMoods() throws Exception {
+        attended = false;
+        signInAndSync();
+        store.setDone("d", false);
+        java.time.LocalTime now = LocalTime.now();
+        draw("mood-now-" + Mood.slot(now), true, true, 340, 290);
+        int[] faces = {R.drawable.mino_calm, R.drawable.mino_hope, R.drawable.mino_worry, R.drawable.mino_panic, R.drawable.mino_happy, R.drawable.mino_proud};
+        Bitmap b = Bitmap.createBitmap(faces.length * 200, 230, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        c.drawColor(0xFFF6F8FC);
+        for (int i = 0; i < faces.length; i++) {
+            android.graphics.drawable.Drawable x = context.getDrawable(faces[i]);
+            x.setBounds(i * 200, 0, i * 200 + 198, 228);
+            x.draw(c);
+        }
+        try (FileOutputStream out = new FileOutputStream("build/shots/faces.png")) {
+            b.compress(Bitmap.CompressFormat.PNG, 100, out);
+        }
+    }
+
     @Test
     public void keepsTapWhileServerIsDown() throws Exception {
         signInAndSync();
@@ -230,20 +326,22 @@ public class WidgetTest {
     @Test
     @Config(qualifiers = "ko-w411dp-h891dp-xhdpi")
     public void drawsLight() throws Exception {
-        draw("signed-out", true, 340, 200);
+        draw("signed-out", true, true, 340, 200);
         signInAndSync();
-        View v = draw("wide", true, 340, 290);
-        assertEquals("3일", ((TextView) v.findViewById(R.id.streak)).getText().toString());
+        View v = draw("wide", true, true, 340, 290);
+        assertEquals("3", ((TextView) v.findViewById(R.id.streak)).getText().toString());
         assertEquals("1/5", ((TextView) v.findViewById(R.id.count)).getText().toString());
         assertEquals(5, ((ListView) v.findViewById(R.id.list)).getAdapter().getCount());
-        draw("narrow", false, 160, 200);
+        draw("narrow", false, true, 160, 220);
+        draw("short", true, false, 340, 130);
+        draw("tiny", false, false, 150, 110);
     }
 
     @Test
     @Config(qualifiers = "ko-w411dp-h891dp-night-xhdpi")
     public void drawsDark() throws Exception {
         signInAndSync();
-        draw("dark", true, 340, 290);
+        draw("dark", true, true, 340, 290);
     }
 
     @Test

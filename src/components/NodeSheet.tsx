@@ -12,13 +12,15 @@ import {
   type Stat,
   type Tree,
 } from '../lib/tree'
-import type { Task } from '../lib/types'
+import type { Repeat, Task } from '../lib/types'
 import AddChild from './AddChild'
+import RepeatPicker from './RepeatPicker'
 import { IconArrowRight, IconChevronLeft, IconChevronRight, IconFlag, IconInbox, IconPlus, IconX } from './Icons'
 
 interface Props {
   taskId: string
   tasks: Task[]
+  repeats: Repeat[]
   tree: Tree
   stats: Map<string, Stat>
   today: string
@@ -66,7 +68,7 @@ function FootBtn({
   )
 }
 
-function SheetBody({ task, tasks, tree, stats, today, actions, onOpen, onClose }: Props & { task: Task }) {
+function SheetBody({ task, tasks, repeats, tree, stats, today, actions, onOpen, onClose }: Props & { task: Task }) {
   const [title, setTitle] = useState(task.title)
   const [customStage, setCustomStage] = useState('')
   const [adding, setAdding] = useState(false)
@@ -101,10 +103,14 @@ function SheetBody({ task, tasks, tree, stats, today, actions, onOpen, onClose }
     new Set([...DEFAULT_STAGES, ...tasks.map((t) => t.life_stage).filter((x): x is string => !!x)]),
   )
 
+  const repeat = task.repeat_id ? repeats.find((r) => r.id === task.repeat_id) : undefined
+
   function commitTitle() {
     const t = title.trim()
-    if (t && t !== task.title) actions.renameTask(task, t)
-    else setTitle(task.title)
+    if (t && t !== task.title) {
+      actions.renameTask(task, t)
+      if (repeat) actions.saveRepeat(repeat.id, t, repeat, task)
+    } else setTitle(task.title)
   }
 
   const periodKey =
@@ -253,6 +259,20 @@ function SheetBody({ task, tasks, tree, stats, today, actions, onOpen, onClose }
             </div>
           )}
         </div>
+
+        {task.scale === 'day' && task.scheduled_date && (
+          <div className="space-y-1.5">
+            <p className="text-xs font-semibold text-sub">반복</p>
+            <RepeatPicker
+              rule={repeat ?? null}
+              date={task.scheduled_date}
+              onPick={(rule) =>
+                actions.saveRepeat(repeat?.id ?? crypto.randomUUID(), title.trim() || task.title, rule, task)
+              }
+              onStop={() => repeat && actions.stopRepeat(repeat.id, task)}
+            />
+          </div>
+        )}
 
         <div className="space-y-1.5">
           <p className="text-xs font-semibold text-sub">상위 계획</p>

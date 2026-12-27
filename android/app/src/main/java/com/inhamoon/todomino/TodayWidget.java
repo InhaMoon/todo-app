@@ -13,7 +13,8 @@ import android.util.TypedValue;
 import android.view.View;
 import android.widget.RemoteViews;
 import java.time.LocalDate;
-import java.time.ZoneId;
+import java.time.LocalTime;
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -49,18 +50,27 @@ public class TodayWidget extends AppWidgetProvider {
     }
 
     static void renderAll(Context context) {
+        Store store = new Store(context);
+        if (!store.signedIn() || Mood.of(store, LocalTime.now()).attended) Remind.clear(context);
         int[] ids = ids(context);
         if (ids.length == 0) return;
         AppWidgetManager.getInstance(context).updateAppWidget(ids, build(context));
-        // 날짜가 바뀌면 새 하루의 목록으로 바꾼다
-        long at = Today.nextDay(System.currentTimeMillis(), new Store(context).startHour(), ZoneId.systemDefault());
+        // 날짜가 바뀌면 새 하루의 목록으로, 시간대가 바뀌면 새 대사로 바꾼다
+        ZonedDateTime now = ZonedDateTime.now();
+        long at = Today.nextDay(System.currentTimeMillis(), store.startHour(), now.getZone());
+        for (int h : Mood.TURNS) {
+            ZonedDateTime turn = now.with(LocalTime.of(h, 0));
+            if (turn.isAfter(now)) at = Math.min(at, turn.toInstant().toEpochMilli());
+        }
         context.getSystemService(AlarmManager.class).set(AlarmManager.RTC, at + 1000, refreshIntent(context));
     }
 
     static RemoteViews build(Context context) {
         return new RemoteViews(Map.of(
-                new SizeF(120, 100), view(context, false),
-                new SizeF(230, 100), view(context, true)));
+                new SizeF(120, 100), view(context, false, false),
+                new SizeF(120, 200), view(context, false, true),
+                new SizeF(240, 100), view(context, true, false),
+                new SizeF(240, 200), view(context, true, true)));
     }
 
     private static PendingIntent refreshIntent(Context context) {
@@ -68,18 +78,26 @@ public class TodayWidget extends AppWidgetProvider {
         return PendingIntent.getBroadcast(context, 0, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
-    static RemoteViews view(Context context, boolean wide) {
+    /** 폭이 좁으면 마스코트와 요일을, 높이가 낮으면 날짜 줄을 뺀다 */
+    static RemoteViews view(Context context, boolean wide, boolean tall) {
         Store store = new Store(context);
         RemoteViews v = new RemoteViews(context.getPackageName(), R.layout.widget);
         LocalDate today = store.today();
         Set<String> checkins = store.checkins();
-        boolean checked = checkins.contains(today.toString());
-        int flame = checked ? R.color.flame : R.color.sub;
-        int streak = Today.streak(checkins, today);
-        v.setTextViewText(R.id.streak, streak + "일");
+        Mood mood = Mood.of(store, LocalTime.now());
+        if (mood.attended) checkins.add(today.toString());
+        int flame = mood.attended ? R.color.flame : R.color.sub;
+        v.setTextViewText(R.id.streak, String.valueOf(mood.streak));
         v.setColor(R.id.streak, "setTextColor", flame);
+        v.setColor(R.id.unit, "setTextColor", flame);
         v.setColorStateList(R.id.flame, "setImageTintList", flame);
-        v.setContentDescription(R.id.streak, "연속 출석 " + streak + "일, " + (checked ? "오늘 출석함" : "오늘 출석 전"));
+        v.setContentDescription(R.id.streak, "연속 출석 " + mood.streak + "일, " + (mood.attended ? "오늘 출석함" : "오늘 출석 전"));
+        v.setTextViewText(R.id.line, mood.line);
+        v.setViewVisibility(R.id.line, store.loaded() ? View.VISIBLE : View.GONE);
+        v.setImageViewResource(R.id.mino, mood.face);
+        v.setViewVisibility(R.id.mino, wide ? View.VISIBLE : View.GONE);
+        v.setViewVisibility(R.id.title, tall ? View.VISIBLE : View.GONE);
+        if (!tall) v.setViewLayoutHeight(R.id.mino, 52, TypedValue.COMPLEX_UNIT_DIP);
 
         v.setViewVisibility(R.id.week, wide ? View.VISIBLE : View.GONE);
         v.removeAllViews(R.id.week);

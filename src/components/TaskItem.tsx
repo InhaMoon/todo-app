@@ -6,7 +6,7 @@ import { setDrag } from '../lib/dnd'
 import type { Task } from '../lib/types'
 import UndoDrop from './UndoDrop'
 import { BeforeLabel, RowShell } from './Family'
-import { IconCheck } from './Icons'
+import { IconCheck, IconRepeat } from './Icons'
 
 interface Props {
   row: Row
@@ -61,6 +61,7 @@ function TaskItem({ row, today, actions, onOpen }: Props) {
             }`}
           >
             {task.title}
+            {task.repeat_id && <IconRepeat className="ml-1.5 inline h-3.5 w-3.5 align-[-2px] text-sub" />}
           </span>
           {row.away && (
             <span className="mt-1 inline-block rounded-full bg-accent/10 px-2 py-0.5 text-[11px] font-semibold text-accent">

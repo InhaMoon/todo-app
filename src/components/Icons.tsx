@@ -62,6 +62,16 @@ export const IconFlame = (p: P) => (
     />
   </svg>
 )
+export const IconRepeat = (p: P) => (
+  <Svg {...p}>
+    <path d="M17 3l3.5 3.5L17 10M20 6.500H8a4 4 0 00-4 4v1M7 21l-3.500-3.500L7 14M4 17.500h12a4 4 0 004-4v-1" />
+  </Svg>
+)
+export const IconShield = (p: P) => (
+  <svg viewBox="0 0 24 24" className={p.className ?? 'h-4 w-4'} aria-hidden="true">
+    <path d="M12 2.500l8 3v6c0 5-3.400 8.500-8 10-4.600-1.500-8-5-8-10v-6z" fill="currentColor" />
+  </svg>
+)
 export const IconPlus = (p: P) => (
   <Svg {...p}>
     <path d="M12 5v14M5 12h14" />

@@ -1,5 +1,6 @@
 package com.inhamoon.todomino;
 
+import android.Manifest;
 import android.app.Activity;
 import android.appwidget.AppWidgetManager;
 import android.content.ActivityNotFoundException;
@@ -7,6 +8,7 @@ import android.content.ComponentName;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.view.View;
 import android.view.WindowInsets;
 import android.widget.EditText;
@@ -23,6 +25,7 @@ import org.json.JSONException;
 public class MainActivity extends Activity {
     private static final String SETUP = "com.inhamoon.todomino.SETUP";
     private static final String LAUNCHED = "launched";
+    private static final int ASK = 1;
     private static final Uri SITE = Uri.parse(BuildConfig.SITE);
 
     private CustomTabsServiceConnection connection;
@@ -35,8 +38,25 @@ public class MainActivity extends Activity {
         launched = state != null && state.getBoolean(LAUNCHED);
         if (launched) return;
         boolean setup = SETUP.equals(getIntent().getAction());
-        if (!setup && new Store(this).signedIn() && TodayWidget.installed(this)) openSite();
-        else showForm();
+        Remind.prepare(this);
+        Remind.schedule(this);
+        if (setup || !new Store(this).signedIn() || !TodayWidget.installed(this)) showForm();
+        else if (!askNotify()) openSite();
+    }
+
+    /** 알림 허락을 처음 한 번만 묻는다. 물었으면 true */
+    private boolean askNotify() {
+        Store store = new Store(this);
+        if (Remind.allowed(this) || store.askedNotify()) return false;
+        store.setAskedNotify();
+        requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, ASK);
+        return true;
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        // 로그인과 위젯이 준비된 상태에서 물었으면 이어서 웹을 연다
+        if (code == ASK && findViewById(R.id.root) == null && connection == null) openSite();
     }
 
     private void showForm() {
@@ -50,6 +70,8 @@ public class MainActivity extends Activity {
         findViewById(R.id.login).setOnClickListener(v -> signIn());
         findViewById(R.id.add).setOnClickListener(v -> addWidget());
         findViewById(R.id.open).setOnClickListener(v -> openSite());
+        findViewById(R.id.notify).setOnClickListener(v -> startActivity(
+                new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName())));
         findViewById(R.id.logout).setOnClickListener(v -> signOut());
         showState(null);
     }
@@ -87,6 +109,7 @@ public class MainActivity extends Activity {
                 if (result == null) {
                     password.setText("");
                     TodayWidget.refresh(this);
+                    askNotify();
                 }
                 showState(result);
             });

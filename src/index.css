@@ -110,3 +110,87 @@ body {
 .undo-bar {
   animation: undo-bar linear forwards;
 }
+
+@keyframes pop-in {
+  0% {
+    transform: scale(0.6) translateY(24px);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.04);
+    opacity: 1;
+  }
+  100% {
+    transform: none;
+  }
+}
+.pop-in {
+  animation: pop-in 0.38s cubic-bezier(0.2, 0.8, 0.3, 1.1) both;
+}
+@keyframes flame-in {
+  0% {
+    transform: scale(0.3) rotate(-14deg);
+  }
+  50% {
+    transform: scale(1.22) rotate(6deg);
+  }
+  70% {
+    transform: scale(0.94) rotate(-3deg);
+  }
+  100% {
+    transform: none;
+  }
+}
+.flame-in {
+  transform-origin: 50% 90%;
+  animation: flame-in 0.7s 0.1s ease-out both;
+}
+@keyframes num-in {
+  0% {
+    transform: translateY(40%) scale(0.7);
+    opacity: 0;
+  }
+  60% {
+    transform: translateY(-8%) scale(1.15);
+    opacity: 1;
+  }
+}
+.num-in {
+  animation: num-in 0.4s ease-out;
+}
+@keyframes dot-in {
+  0% {
+    transform: scale(0);
+  }
+  60% {
+    transform: scale(1.5);
+  }
+}
+.dot-in {
+  animation: dot-in 0.45s 0.5s ease-out both;
+}
+@keyframes hop {
+  0%,
+  100% {
+    transform: none;
+  }
+  30% {
+    transform: translateY(-16px) rotate(-6deg);
+  }
+  60% {
+    transform: translateY(0) rotate(4deg) scaleY(0.95);
+  }
+}
+.hop {
+  transform-origin: 50% 100%;
+  animation: hop 0.62s ease-in-out 4;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pop-in,
+  .flame-in,
+  .num-in,
+  .dot-in,
+  .hop {
+    animation: none;
+  }
+}

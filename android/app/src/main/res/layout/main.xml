@@ -10,6 +10,7 @@
 <LinearLayout android:id="@+id/setup_box" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone">
 <Button android:id="@+id/add" style="?android:attr/borderlessButtonStyle" android:layout_width="match_parent" android:layout_height="52dp" android:layout_marginTop="12dp" android:background="@drawable/bg_button" android:text="@string/add_widget" android:textColor="@color/on_accent" android:textSize="16sp" />
 <Button android:id="@+id/open" style="?android:attr/borderlessButtonStyle" android:layout_width="match_parent" android:layout_height="52dp" android:layout_marginTop="12dp" android:background="@drawable/bg_field" android:text="@string/open_app" android:textColor="@color/ink" android:textSize="16sp" />
+<Button android:id="@+id/notify" style="?android:attr/borderlessButtonStyle" android:layout_width="match_parent" android:layout_height="52dp" android:layout_marginTop="12dp" android:background="@drawable/bg_field" android:text="@string/notify" android:textColor="@color/ink" android:textSize="16sp" />
 <Button android:id="@+id/logout" style="?android:attr/borderlessButtonStyle" android:layout_width="match_parent" android:layout_height="52dp" android:layout_marginTop="12dp" android:background="@drawable/bg_field" android:text="@string/logout" android:textColor="@color/ink" android:textSize="16sp" />
 </LinearLayout>
 </LinearLayout>

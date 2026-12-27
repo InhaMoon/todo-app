@@ -10,19 +10,21 @@ import { DropLine, DropZones } from './DropHint'
 import { addDays } from '../lib/dates'
 import { buildColumn } from '../lib/column'
 import type { Tree } from '../lib/tree'
-import type { Task } from '../lib/types'
+import type { Repeat, Task } from '../lib/types'
 import { BeforeLabel, FamilyCard, RowShell } from './Family'
 import { IconArrowRight, IconPlus } from './Icons'
+import RepeatList from './RepeatList'
 
 interface Props {
   tasks: Task[]
+  repeats: Repeat[]
   tree: Tree
   today: string
   actions: Actions
   onOpen: (t: Task) => void
 }
 
-export default function BacklogView({ tasks, tree, today, actions, onOpen }: Props) {
+export default function BacklogView({ tasks, repeats, tree, today, actions, onOpen }: Props) {
   const [title, setTitle] = useState('')
   const [adding, setAdding] = useState<string | null>(null)
   const { items: recent } = useRecentDrops()
@@ -51,7 +53,7 @@ export default function BacklogView({ tasks, tree, today, actions, onOpen }: Pro
           className="w-full rounded-lg border border-dashed border-line bg-transparent px-3 py-2 text-sm outline-none focus:border-accent focus:bg-card"
         />
       </form>
-      <div ref={body} {...handlers} className="relative min-h-[50vh]">
+      <div ref={body} {...handlers} className="relative min-h-24">
         {drop && drop.mode === 'line' && <DropLine y={drop.y} left={drop.left} release={drop.release} />}
         {drop && drop.mode !== 'line' && (
           <div className="pointer-events-none absolute right-0 z-20" style={{ top: drop.y, left: drop.left, height: drop.h }}>
@@ -126,6 +128,7 @@ export default function BacklogView({ tasks, tree, today, actions, onOpen }: Pro
           {tasks.length === 0 && <li className="py-6 text-center text-sm text-sub">대기 중인 할 일이 없습니다.</li>}
         </ul>
       </div>
+      <RepeatList repeats={repeats} today={today} actions={actions} />
     </section>
   )
 }

@@ -9,5 +9,6 @@
     <color name="on_accent">#FFFFFF</color>
     <color name="flame">#F26A1B</color>
     <color name="danger">#D92D3A</color>
+    <color name="sat">#4FA3F7</color>
     <color name="icon_bg">#2563EB</color>
 </resources>

@@ -43,17 +43,33 @@ export function monthDay(date: string): string {
   return `${d.getMonth() + 1}/${d.getDate()}`
 }
 
-/** 출석 날짜 목록으로 연속 일수 계산. 오늘 미출석이면 어제까지의 연속 일수를 반환 */
+/** 이만큼 이어서 출석할 때마다 보호권을 하나 받는다 */
+export const SHIELD_EVERY = 7
+export const SHIELD_MAX = 2
+
+/**
+ * 출석 날짜로 연속 일수와 보호권을 계산한다. 오늘 미출석이면 어제까지의 값이다.
+ * 출석하지 못한 날에 보호권이 있으면 하나를 써서 연속을 지킨다 (그날은 일수에 넣지 않는다).
+ */
 export function computeStreak(dates: string[], today: string) {
   const set = new Set(dates)
-  const checkedToday = set.has(today)
-  let cursor = checkedToday ? today : addDays(today, -1)
+  const covered = new Set<string>()
   let streak = 0
-  while (set.has(cursor)) {
-    streak++
-    cursor = addDays(cursor, -1)
+  let longest = 0
+  let shields = 0
+  const first = dates.reduce((a, d) => (d < a ? d : a), today)
+  for (let d = first; d <= today; d = addDays(d, 1)) {
+    if (set.has(d)) {
+      streak++
+      longest = Math.max(longest, streak)
+      if (streak % SHIELD_EVERY === 0) shields = Math.min(SHIELD_MAX, shields + 1)
+    } else if (d === today) break
+    else if (shields > 0) {
+      shields--
+      covered.add(d)
+    } else streak = 0
   }
-  return { streak, checkedToday }
+  return { streak, longest, shields, covered, checkedToday: set.has(today) }
 }
 
 /** 한 주는 일요일에 시작한다 */

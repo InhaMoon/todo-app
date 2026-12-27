@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import type { Actions } from '../hooks/useAppData'
 import { addDays, monthDay, monthStart, parseDate, weekRelative, weekStart, weekdayKo, yearStart } from '../lib/dates'
 import { chainTasks, linkChanges, releaseLinks } from '../lib/chain'
@@ -7,8 +7,9 @@ import { canHold, holder, monthWeeks, shownInside, slotTasks } from '../lib/plan
 import { endSort, placeSorts } from '../lib/sort'
 import { DEFAULT_STAGES, descendants, shiftKey, taskPeriod, type Stat, type Tree } from '../lib/tree'
 import type { Scale, Task } from '../lib/types'
-import { IconChevronLeft, IconChevronRight } from './Icons'
+import { IconChevronLeft, IconChevronRight, IconPlus } from './Icons'
 import PlanList, { type PlanCtx, type Zone } from './PlanRow'
+import WeekArrows from './WeekArrows'
 
 interface Props {
   tasks: Task[]
@@ -23,7 +24,18 @@ interface Props {
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
 const dayTone = (i: number) => (i === 0 ? 'text-danger' : i === 6 ? 'text-sat' : '')
 
-function QuickAdd({ hint, onAdd }: { hint: string; onAdd: (title: string) => void }) {
+function QuickAdd({
+  hint,
+  onAdd,
+  autoFocus,
+  onLeave,
+}: {
+  hint: string
+  onAdd: (title: string) => void
+  autoFocus?: boolean
+  /** 빈 채로 벗어났을 때 */
+  onLeave?: () => void
+}) {
   const [title, setTitle] = useState('')
   return (
     <form
@@ -36,11 +48,13 @@ function QuickAdd({ hint, onAdd }: { hint: string; onAdd: (title: string) => voi
       }}
     >
       <input
+        autoFocus={autoFocus}
+        onBlur={() => !title.trim() && onLeave?.()}
         value={title}
         onChange={(e) => setTitle(e.target.value)}
         placeholder={`+ ${hint}`}
         aria-label={hint}
-        className="w-full rounded-lg border border-transparent bg-transparent px-3 py-2 text-sm outline-none transition-colors placeholder:text-sub hover:border-line focus:border-accent focus:bg-card"
+        className="w-full rounded-lg border border-transparent bg-transparent px-2 py-2 text-sm outline-none transition-colors placeholder:text-sub hover:border-line md:px-3 focus:border-accent focus:bg-card"
       />
     </form>
   )
@@ -51,14 +65,14 @@ function PageButton({ label, onClick, children }: { label: string; onClick: () =
     <button
       onClick={onClick}
       aria-label={label}
-      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-sub hover:bg-card hover:text-ink"
+      className="flex h-9 w-7 shrink-0 items-center justify-center rounded-lg text-sub hover:bg-card hover:text-ink md:w-9"
     >
       {children}
     </button>
   )
 }
 
-/** 작은 달력 옆에 주간 계획을, 위에 월간·연간 계획을 크게 놓는 화면 */
+/** 위에 연간·월간 계획, 아래에 작은 달력과 화살표로 이어진 주간 계획을 놓는 화면. 폭이 좁아져도 배치는 같다 */
 export default function PlanView({ tasks, tree, stats, today, actions, onOpen, onDay }: Props) {
   const [month, setMonth] = useState(() => monthStart(today))
   const [stage, setStage] = useState(DEFAULT_STAGES[0])
@@ -67,6 +81,9 @@ export default function PlanView({ tasks, tree, stats, today, actions, onOpen, o
   /** 끌고 있는 항목이 올라간 칸 (기간 또는 날짜) */
   const [over, setOver] = useState<string | null>(null)
   const [pointed, setPointed] = useState<string | null>(null)
+  /** 목표가 없지만 적으려고 연 주 */
+  const [writing, setWriting] = useState<string | null>(null)
+  const board = useRef<HTMLDivElement>(null)
 
   const year = yearStart(month)
   const weeks = useMemo(() => monthWeeks(month), [month])
@@ -233,33 +250,33 @@ export default function PlanView({ tasks, tree, stats, today, actions, onOpen, o
     })
   const lit = (id: string) => (over === id ? 'outline-2 outline-accent' : '')
 
-  const section = (scale: 'week' | 'month' | 'year', key: string, now: string, word: string) => {
+  /** 이번 기간보다 앞선 칸에 남은 계획을 이어서 하는 단추 */
+  const leftover = (scale: 'week' | 'month' | 'year', now: string) => {
+    const left = tasks.filter((t) => {
+      const p = t.scale === scale && t.status === 'todo' ? taskPeriod(t) : null
+      return p !== null && p < now
+    })
+    return left.length > 0 ? (
+      <button
+        onClick={() => actions.moveMany(left, now)}
+        title={left.map((t) => t.title).join(', ')}
+        className="rounded-lg px-2 py-1.5 text-left text-xs text-sub hover:bg-card hover:text-accent md:px-3"
+      >
+        지난 계획 {left.length}개 이어서 하기
+      </button>
+    ) : null
+  }
+
+  const section = (scale: 'month' | 'year', key: string, now: string, word: string) => {
     const list = slotTasks(tasks, tree, scale, key)
-    const cur = key === now
-    const left = cur
-      ? tasks.filter((t) => {
-          const p = t.scale === scale && t.status === 'todo' ? taskPeriod(t) : null
-          return p !== null && p < now
-        })
-      : []
     return (
       <>
         {list.length > 0 && <PlanList list={list} ctx={ctx} />}
-        {(scale !== 'week' || key >= now || list.length > 0) && (
-          <QuickAdd
-          hint={cur ? `${word} 이루고 싶은 것` : '계획 추가'}
+        <QuickAdd
+          hint={key === now ? `${word} 이루고 싶은 것` : '계획 추가'}
           onAdd={(title) => actions.addNode({ title, scale, key, sort_order: endSort() })}
         />
-        )}
-        {left.length > 0 && (
-          <button
-            onClick={() => actions.moveMany(left, now)}
-            title={left.map((t) => t.title).join(', ')}
-            className="rounded-lg px-3 py-1.5 text-xs text-sub hover:bg-card hover:text-accent"
-          >
-            지난 계획 {left.length}개 이어서 하기
-          </button>
-        )}
+        {key === now && leftover(scale, now)}
       </>
     )
   }
@@ -267,6 +284,48 @@ export default function PlanView({ tasks, tree, stats, today, actions, onOpen, o
   const thisWeek = weekStart(today)
   const thisMonth = monthStart(today)
   const m = parseDate(month)
+
+  /** 목표가 있는 주만 카드를 만든다 */
+  const cards = weeks
+    .map((w, i) => ({ w, i, list: slotTasks(tasks, tree, 'week', w) }))
+    .filter((c) => c.list.length > 0 || writing === c.w)
+
+  const dayCell = (d: string) => {
+    const s = byDate.get(d)
+    const all = s && s.done === s.total
+    return (
+      <button
+        key={d}
+        data-day={d}
+        onClick={() => onDay(d)}
+        title={`${monthDay(d)}(${weekdayKo(d)})${s ? ` 할 일 ${s.done}/${s.total}` : ''}`}
+        {...target(d, (me) => {
+          if (me.scale === 'life') return null
+          if (me.scale !== 'day')
+            return () =>
+              actions.addNode({ title: me.title, scale: 'day', key: d, parent_id: me.id, sort_order: endSort() })
+          return me.scheduled_date === d ? null : () => actions.moveTask(me, d)
+        })}
+        className={`flex h-7 min-w-0 flex-col items-center justify-center rounded-md text-[10px] hover:bg-accent/10 md:h-8 md:rounded-lg md:text-xs ${
+          d === today ? 'bg-accent! font-bold text-on-accent' : all ? 'bg-done' : dayTone(parseDate(d).getDay())
+        } ${monthStart(d) === month ? '' : 'opacity-40'} ${related.has(d) ? 'outline-2 outline-flame' : lit(d)}`}
+      >
+        {parseDate(d).getDate()}
+        <span
+          className={`mt-0.5 h-[3px] w-3 overflow-hidden rounded-full md:h-1 md:w-4 ${
+            s ? (d === today ? 'bg-on-accent/35' : 'bg-line') : ''
+          }`}
+        >
+          {s && (
+            <span
+              className={`block h-full ${d === today ? 'bg-on-accent' : 'bg-accent'}`}
+              style={{ width: `${(s.done / s.total) * 100}%` }}
+            />
+          )}
+        </span>
+      </button>
+    )
+  }
 
   return (
     <section
@@ -317,16 +376,19 @@ export default function PlanView({ tasks, tree, stats, today, actions, onOpen, o
         </div>
       </details>
 
-      <div {...slot('year', year)} className={`mb-2 rounded-2xl border border-line bg-card/60 p-3 ${lit(`${year}year`)}`}>
-        <div className="mb-2 flex items-center gap-1">
+      <div {...slot('year', year)} className={`mb-2 rounded-2xl border border-line bg-card/60 p-2 md:p-3 ${lit(`${year}year`)}`}>
+        <div className="mb-2 flex items-center md:gap-1">
           <PageButton label="이전 해" onClick={() => setMonth(shiftKey('year', year, -1).slice(0, 4) + month.slice(4))}>
             <IconChevronLeft />
           </PageButton>
-          <h2 className="text-lg font-bold">{m.getFullYear()}년</h2>
+          <h2 className="shrink-0 text-base font-bold md:text-lg">
+            {m.getFullYear()}
+            <span className="hidden md:inline">년</span>
+          </h2>
           <PageButton label="다음 해" onClick={() => setMonth(shiftKey('year', year, 1).slice(0, 4) + month.slice(4))}>
             <IconChevronRight />
           </PageButton>
-          <div className="ml-1 grid min-w-0 flex-1 grid-cols-6 gap-1 sm:grid-cols-12">
+          <div className="grid min-w-0 flex-1 grid-cols-12 md:ml-1 md:gap-1">
             {Array.from({ length: 12 }, (_, i) => {
               const key = shiftKey('month', year, i)
               const list = tasks.filter((t) => t.scale === 'month' && t.target_month === key && t.status !== 'dropped')
@@ -336,6 +398,7 @@ export default function PlanView({ tasks, tree, stats, today, actions, onOpen, o
                   key={key}
                   onClick={() => setMonth(key)}
                   aria-pressed={key === month}
+                  aria-label={`${i + 1}월`}
                   title={list.length ? `월간 계획 ${done}/${list.length}` : undefined}
                   {...target(`chip${key}`, (me) =>
                     me.scale === 'month' && taskPeriod(me) !== key ? () => toPeriod(me, key) : null,
@@ -346,7 +409,10 @@ export default function PlanView({ tasks, tree, stats, today, actions, onOpen, o
                       : `hover:bg-paper ${key === thisMonth ? 'font-bold text-accent' : 'text-sub'}`
                   } ${lit(`chip${key}`)}`}
                 >
-                  {i + 1}월
+                  <span>
+                    {i + 1}
+                    <span className="hidden md:inline">월</span>
+                  </span>
                   <span
                     className={`h-1 w-1 rounded-full ${
                       list.length === 0 ? '' : key === month ? 'bg-on-accent' : 'bg-accent'
@@ -362,7 +428,7 @@ export default function PlanView({ tasks, tree, stats, today, actions, onOpen, o
 
       <div
         {...slot('month', month)}
-        className={`mb-3 rounded-2xl border-2 border-accent/30 bg-card/60 p-3 ${lit(`${month}month`)}`}
+        className={`mb-3 rounded-2xl border-2 border-accent/30 bg-card/60 p-2 md:p-3 ${lit(`${month}month`)}`}
       >
         <div className="mb-2 flex items-center gap-1">
           <PageButton label="이전 달" onClick={() => setMonth(shiftKey('month', month, -1))}>
@@ -384,90 +450,75 @@ export default function PlanView({ tasks, tree, stats, today, actions, onOpen, o
         {section('month', month, thisMonth, '이번 달에')}
       </div>
 
-      <div className="mb-1 grid w-full grid-cols-7 text-center text-[11px] text-sub md:w-58" aria-hidden>
-        {WEEKDAYS.map((w, i) => (
-          <span key={w} className={dayTone(i)}>
-            {w}
-          </span>
-        ))}
-      </div>
-      <ul className="space-y-2">
-        {weeks.map((w, i) => {
-          const days = Array.from({ length: 7 }, (_, k) => addDays(w, k))
-          const sum = days.reduce(
-            (a, d) => ({ done: a.done + (byDate.get(d)?.done ?? 0), total: a.total + (byDate.get(d)?.total ?? 0) }),
-            { done: 0, total: 0 },
-          )
-          return (
-            <li key={w} data-week={w} className="flex flex-col gap-1.5 md:flex-row md:gap-3">
-              <div className="grid w-full shrink-0 grid-cols-7 self-start md:w-58 md:pt-2">
-                {days.map((d) => {
-                  const s = byDate.get(d)
-                  const all = s && s.done === s.total
-                  return (
-                    <button
-                      key={d}
-                      data-day={d}
-                      onClick={() => onDay(d)}
-                      title={s ? `${monthDay(d)}(${weekdayKo(d)}) 할 일 ${s.done}/${s.total}` : `${monthDay(d)}(${weekdayKo(d)})`}
-                      {...target(d, (me) => {
-                        if (me.scale === 'life') return null
-                        if (me.scale !== 'day')
-                          return () =>
-                            actions.addNode({
-                              title: me.title,
-                              scale: 'day',
-                              key: d,
-                              parent_id: me.id,
-                              sort_order: endSort(),
-                            })
-                        return me.scheduled_date === d ? null : () => actions.moveTask(me, d)
-                      })}
-                      className={`mx-auto flex h-8 w-8 flex-col items-center justify-center rounded-lg text-xs hover:bg-accent/10 ${
-                        d === today ? 'bg-accent! font-bold text-on-accent' : all ? 'bg-done' : dayTone(parseDate(d).getDay())
-                      } ${monthStart(d) === month ? '' : 'opacity-40'} ${
-                        related.has(d) ? 'outline-2 outline-flame' : lit(d)
-                      }`}
-                    >
-                      {parseDate(d).getDate()}
-                      <span
-                        className={`mt-0.5 h-1 w-4 overflow-hidden rounded-full ${
-                          s ? (d === today ? 'bg-on-accent/35' : 'bg-line') : ''
-                        }`}
-                      >
-                        {s && (
-                          <span
-                            className={`block h-full ${d === today ? 'bg-on-accent' : 'bg-accent'}`}
-                            style={{ width: `${(s.done / s.total) * 100}%` }}
-                          />
-                        )}
-                      </span>
-                    </button>
-                  )
-                })}
-              </div>
-              <div
-                {...slot('week', w)}
-                className={`min-w-0 flex-1 rounded-2xl border p-2 ${
-                  w === thisWeek ? 'border-accent/60 bg-today' : 'border-line bg-card/60'
-                } ${lit(`${w}week`)}`}
+      <div ref={board} className="relative flex items-start gap-6 md:gap-14">
+        <div className="shrink-0 rounded-xl border border-line bg-card/60 p-1 md:rounded-2xl md:p-2">
+          <div className="grid grid-cols-[repeat(7,1.0625rem)_1.375rem] text-center text-[10px] text-sub md:grid-cols-[repeat(7,2rem)_2rem] md:text-[11px]">
+            {WEEKDAYS.map((w, i) => (
+              <span key={w} className={dayTone(i)}>
+                {w}
+              </span>
+            ))}
+          </div>
+          {weeks.map((w, i) => (
+            <div
+              key={w}
+              data-week={w}
+              {...slot('week', w)}
+              className={`grid grid-cols-[repeat(7,1.0625rem)_1.375rem] rounded-lg md:grid-cols-[repeat(7,2rem)_2rem] ${
+                w === thisWeek ? 'bg-today outline-1 -outline-offset-1 outline-accent/40' : ''
+              } ${lit(`${w}week`)}`}
+            >
+              {Array.from({ length: 7 }, (_, k) => dayCell(addDays(w, k)))}
+              <button
+                onClick={() => setWriting(w)}
+                title={`${i + 1}주차 목표 추가`}
+                aria-label={`${i + 1}주차 목표 추가`}
+                className="flex h-7 items-center justify-center rounded-lg text-sub/70 hover:bg-accent/10 hover:text-accent md:h-8"
               >
-                <div className="flex items-baseline gap-2 px-1 py-0.5">
-                  <h3 className="text-base font-bold">{i + 1}주차</h3>
-                  <span className="text-xs text-sub">
-                    {monthDay(w)} ~ {monthDay(days[6])}
-                  </span>
-                  <span className={`text-xs ${w === thisWeek ? 'font-bold text-accent' : 'text-sub'}`}>
-                    {weekRelative(w, today)}
-                  </span>
-                  {sum.done > 0 && <span className="ml-auto text-xs text-sub">할 일 {sum.done}개 완료</span>}
-                </div>
-                {section('week', w, thisWeek, '이번 주에')}
+                <IconPlus className="h-3.5 w-3.5 md:h-4 md:w-4" />
+              </button>
+            </div>
+          ))}
+        </div>
+
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
+          {cards.map(({ w, i, list }) => (
+            <div
+              key={w}
+              data-week-card={w}
+              {...slot('week', w)}
+              className={`rounded-2xl border p-1.5 md:p-2 ${
+                w === thisWeek ? 'border-accent/60 bg-today' : 'border-line bg-card/60'
+              } ${lit(`${w}week`)}`}
+            >
+              <div className="flex flex-wrap items-baseline gap-x-2 px-1 py-0.5">
+                <h3 className="text-sm font-bold md:text-base">{i + 1}주차</h3>
+                <span className="text-[11px] text-sub md:text-xs">
+                  {monthDay(w)} ~ {monthDay(addDays(w, 6))}
+                </span>
+                <span className={`hidden text-xs md:inline ${w === thisWeek ? 'font-bold text-accent' : 'text-sub'}`}>
+                  {weekRelative(w, today)}
+                </span>
               </div>
-            </li>
-          )
-        })}
-      </ul>
+              {list.length > 0 && <PlanList list={list} ctx={ctx} />}
+              {writing === w && (
+                <QuickAdd
+                  key={w}
+                  autoFocus
+                  hint="주간 목표"
+                  onAdd={(title) => actions.addNode({ title, scale: 'week', key: w, sort_order: endSort() })}
+                  onLeave={() => setWriting((v) => (v === w ? null : v))}
+                />
+              )}
+            </div>
+          ))}
+          {cards.length === 0 && (
+            <p className="px-1 py-2 text-sm text-sub">달력의 + 를 누르면 그 주의 목표를 적을 수 있습니다.</p>
+          )}
+          {month === thisMonth && leftover('week', thisWeek)}
+        </div>
+        <WeekArrows boxRef={board} />
+      </div>
     </section>
   )
 }

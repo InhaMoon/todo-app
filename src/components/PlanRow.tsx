@@ -55,7 +55,7 @@ function PlanRow({ node, ctx, before, blocked }: { node: Task; ctx: PlanCtx; bef
     )
 
   const icon =
-    'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-sub hover:bg-paper hover:text-accent active:scale-90'
+    'flex h-9 w-7 shrink-0 md:w-9 items-center justify-center rounded-lg text-sub hover:bg-paper hover:text-accent active:scale-90'
 
   return (
     <li>
@@ -73,7 +73,7 @@ function PlanRow({ node, ctx, before, blocked }: { node: Task; ctx: PlanCtx; bef
         onDrop={(e) => ctx.put(e, node)}
         onMouseEnter={() => ctx.point(node.id)}
         onMouseLeave={() => ctx.point(null)}
-        className={`relative flex items-center gap-1.5 rounded-xl px-2 ${isDay ? 'py-0.5' : 'border border-line py-1.5'} ${
+        className={`relative flex items-center gap-1 rounded-xl px-1.5 md:gap-1.5 md:px-2 ${isDay ? 'py-0.5' : 'border border-line py-1.5'} ${
           done ? 'bg-done' : `cursor-grab active:cursor-grabbing ${isDay ? '' : 'bg-card'}`
         } ${zone === 'hold' ? 'outline-2 outline-accent' : ''}`}
       >
@@ -104,9 +104,9 @@ function PlanRow({ node, ctx, before, blocked }: { node: Task; ctx: PlanCtx; bef
               <span className="truncate">{above.title}</span>
             </span>
           )}
-          <span className="flex items-baseline gap-2">
+          <span className="flex flex-wrap items-baseline gap-x-2">
             <span
-              className={`min-w-0 break-words ${isDay ? 'text-sm' : 'text-base font-medium leading-snug'} ${
+              className={`min-w-0 break-words ${isDay ? 'text-[13px] md:text-sm' : 'text-sm font-medium leading-snug md:text-base'} ${
                 done ? 'text-ink/65 line-through' : blocked ? 'text-sub' : ''
               }`}
             >
@@ -139,7 +139,7 @@ function PlanRow({ node, ctx, before, blocked }: { node: Task; ctx: PlanCtx; bef
             onClick={() => actions.moveTask(node, shiftKey(node.scale, per, 1))}
             title="다음 기간으로 옮기기"
             aria-label="다음 기간으로 옮기기"
-            className={icon}
+            className={`${icon} max-md:hidden`}
           >
             <IconArrowRight className="h-5 w-5" />
           </button>
@@ -149,7 +149,7 @@ function PlanRow({ node, ctx, before, blocked }: { node: Task; ctx: PlanCtx; bef
             onClick={() => setAdding((v) => !v)}
             title="하위 계획 추가"
             aria-label="하위 계획 추가"
-            className={icon}
+            className={`${icon} max-md:hidden`}
           >
             <IconPlus className="h-5 w-5" />
           </button>
@@ -157,7 +157,7 @@ function PlanRow({ node, ctx, before, blocked }: { node: Task; ctx: PlanCtx; bef
       </div>
 
       {(adding || (open && kids.length > 0)) && (
-        <div className="ml-4 mt-1 space-y-1.5 border-l-2 border-accent/25 pl-2">
+        <div className="ml-2 mt-1 space-y-1.5 border-l-2 border-accent/25 pl-1 md:ml-4 md:pl-2">
           {open && kids.length > 0 && <PlanList list={kids} ctx={ctx} tight />}
           {adding && (
             <AddChild

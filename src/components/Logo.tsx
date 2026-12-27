@@ -44,7 +44,7 @@ export default function Logo() {
         <span className="text-[22px] font-extrabold tracking-tight md:text-5xl">ToDo</span>
         <span className="text-xs font-semibold text-accent md:text-2xl">mino</span>
       </span>
-      <DominoIcon className="h-5 shrink-0 md:h-10" />
+      <DominoIcon className="h-5 shrink-0 max-[374px]:hidden md:h-10" />
     </span>
   )
 }

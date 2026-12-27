@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
-import { computeStreak } from '../lib/dates'
+import { celebrate, celebrateTask, justTouched } from '../lib/celebrate'
+import { addDays, computeStreak, weekStart, weekdayKo } from '../lib/dates'
+import { setSound, soundOn } from '../lib/sound'
 import { useAppData } from '../hooks/useAppData'
-import { buildTree, computeStats, descendants } from '../lib/tree'
+import { SCALE_LABEL, buildTree, computeStats, descendants } from '../lib/tree'
 import { RecentDropsContext, UNDO_MS } from '../lib/drops'
 import { THEMES, applyTheme, loadTheme } from '../lib/theme'
 import type { Task } from '../lib/types'
@@ -10,6 +12,7 @@ import TodayView from './TodayView'
 import PlanView from './PlanView'
 import NodeSheet from './NodeSheet'
 import BacklogView from './BacklogView'
+import Celebration from './Celebration'
 import CleanupModal from './CleanupModal'
 import Logo from './Logo'
 import StatsView from './StatsView'
@@ -29,7 +32,8 @@ export default function Main({ userId, email }: { userId: string; email: string 
   /** 장기계획의 달력에서 고른 날짜. 없으면 오늘 */
   const [startDate, setStartDate] = useState<string | null>(null)
   const [sheetId, setSheetId] = useState<string | null>(null)
-  const { streak, checkedToday } = computeStreak(d.checkinDates, d.today)
+  const streak = useMemo(() => computeStreak(d.checkinDates, d.today), [d.checkinDates, d.today])
+  const [sound, setSoundState] = useState(soundOn)
 
   // 방금 포기한 항목은 잠시 원래 자리에 남겨 실행 취소를 보여 준다 (저장은 이미 된 상태)
   const [recent, setRecent] = useState<ReadonlyMap<string, Task>>(() => new Map())
@@ -58,10 +62,29 @@ export default function Main({ userId, email }: { userId: string; email: string 
   const [ask, setAsk] = useState<Ask | null>(null)
 
   // actions가 데이터가 바뀔 때마다 새로 만들어지면 모든 행이 다시 그려지므로 최신 값은 ref로 읽는다
-  const latest = useRef({ tree, recent })
+  const todayList = useMemo(
+    () => d.tasks.filter((t) => t.scale === 'day' && t.scheduled_date === d.today && t.status !== 'dropped'),
+    [d.tasks, d.today],
+  )
+  const todayDone = todayList.filter((t) => t.status === 'done').length
+  const latest = useRef({ tree, recent, todayList })
   useEffect(() => {
-    latest.current = { tree, recent }
-  }, [tree, recent])
+    latest.current = { tree, recent, todayList }
+  }, [tree, recent, todayList])
+
+  /** 방금 완료한 항목들을 축하한다 */
+  const cheer = useCallback((list: Task[]) => {
+    const day = latest.current.todayList
+    const mine = day.filter((t) => t.status !== 'done' && list.some((x) => x.id === t.id)).length
+    const n = day.filter((t) => t.status === 'done').length + mine
+    celebrateTask(mine ? n : 1, mine ? `오늘 ${n}개` : '')
+    const goal = list.findLast((t) => t.scale !== 'day')
+    if (goal) {
+      const name = goal.scale === 'life' ? '인생 목표' : `${SCALE_LABEL[goal.scale]}간 계획`
+      celebrate({ kind: 'finale', title: `${name} 달성!`, count: goal.title.length })
+    } else if (mine && n === day.length && n > 1)
+      celebrate({ kind: 'finale', title: `오늘 할 일 ${n}개 끝!`, count: n })
+  }, [])
 
   const timers = useRef(new Map<string, number>())
   /** 상위와 함께 포기·삭제한 하위들. 상위를 되돌리면 같이 되돌린다 */
@@ -103,7 +126,10 @@ export default function Main({ userId, email }: { userId: string; email: string 
       toggleDone: (t: Task) => {
         const rest = t.status === 'done' ? [] : below(t.id, true)
         if (rest.length) setAsk({ kind: 'done', task: t, rest })
-        else d.actions.toggleDone(t)
+        else {
+          if (t.status !== 'done') cheer([t])
+          d.actions.toggleDone(t)
+        }
       },
       dropTask: (t: Task, reason?: string) => {
         const rest = below(t.id, true)
@@ -116,7 +142,7 @@ export default function Main({ userId, email }: { userId: string; email: string 
         else removeAll('delete', [t])
       },
     }
-  }, [d.actions, removeAll])
+  }, [d.actions, removeAll, cheer])
 
   const drops = useMemo(
     () => ({
@@ -150,7 +176,10 @@ export default function Main({ userId, email }: { userId: string; email: string 
     if (!ask) return
     const rest = withKids ? ask.rest : []
     if (ask.kind !== 'done') removeAll(ask.kind, [ask.task, ...rest], ask.reason)
-    else [...rest, ask.task].forEach((t) => d.actions.toggleDone(t))
+    else {
+      cheer([...rest, ask.task])
+      for (const t of [...rest, ask.task]) d.actions.toggleDone(t)
+    }
     setAsk(null)
   }
 
@@ -172,25 +201,52 @@ export default function Main({ userId, email }: { userId: string; email: string 
       d.tasks.filter((t) => t.scale === 'day' && t.status === 'todo' && t.scheduled_date && t.scheduled_date < d.today),
     [d.tasks, d.today],
   )
-  const todayList = useMemo(
-    () => d.tasks.filter((t) => t.scale === 'day' && t.scheduled_date === d.today && t.status !== 'dropped'),
-    [d.tasks, d.today],
-  )
-  const todayDone = todayList.filter((t) => t.status === 'done').length
+  /** 지난 할 일을 모두 정리한 날짜. 정리한 뒤에는 그날 다시 막지 않는다 */
+  const [cleaned, setCleaned] = useState<string | null>(null)
+  if (d.fresh && overdue.length === 0 && cleaned !== d.today) setCleaned(d.today)
+
+  // 출석: 지난 할 일을 모두 정리했고 오늘 할 일을 하나 이상 완료했을 때 (서버도 같은 기준으로 기록한다)
+  const earned = d.fresh && !streak.checkedToday && overdue.length === 0 && todayDone > 0
+  const { checkIn } = d.actions
+  useEffect(() => {
+    if (!earned) return
+    const next = computeStreak([d.today, ...d.checkinDates], d.today)
+    const on = new Set([d.today, ...d.checkinDates])
+    checkIn()
+    if (!justTouched()) return
+    celebrate({
+      kind: 'attend',
+      streak: next.streak,
+      shield: next.shields > streak.shields,
+      week: Array.from({ length: 7 }, (_, i) => addDays(weekStart(d.today), i)).map((x) => ({
+        on: on.has(x),
+        today: x === d.today,
+        label: weekdayKo(x),
+      })),
+    })
+  }, [earned, checkIn, d.checkinDates, d.today, streak.shields])
 
   return (
     <RecentDropsContext value={drops}>
       <div className="flex h-dvh w-full flex-col bg-paper text-ink">
-        <header className="order-[-2] flex items-center gap-3 border-b border-line px-3 py-2">
+        <header className="order-[-2] flex items-center gap-1 border-b border-line px-2 py-2 md:gap-3 md:px-3">
           <div className="hidden flex-1 md:block" />
-          <div className="flex flex-1 items-center justify-between gap-4">
+          <div className="flex min-w-0 flex-1 items-center justify-between gap-2 md:gap-4">
             <Logo />
-            <StreakCard checkinDates={d.checkinDates} today={d.today} done={todayDone} total={todayList.length} />
+            <StreakCard
+              streak={streak}
+              checkinDates={d.checkinDates}
+              today={d.today}
+              done={todayDone}
+              total={todayList.length}
+              overdue={overdue.length}
+              onClean={() => setCleaned(null)}
+            />
           </div>
           <div className="flex justify-end md:flex-1">
             <button
               onClick={() => setShowSettings(true)}
-              className="shrink-0 rounded-lg px-2 py-1.5 text-sm text-sub hover:bg-card hover:text-ink"
+              className="shrink-0 rounded-lg px-1.5 py-1.5 text-sm text-sub hover:bg-card hover:text-ink md:px-2"
             >
               설정
             </button>
@@ -253,6 +309,18 @@ export default function Main({ userId, email }: { userId: string; email: string 
                     </option>
                   ))}
                 </select>
+              </label>
+              <label className="flex items-center justify-between gap-2">
+                효과음
+                <input
+                  type="checkbox"
+                  checked={sound}
+                  onChange={(e) => {
+                    setSound(e.target.checked)
+                    setSoundState(e.target.checked)
+                  }}
+                  className="h-5 w-5 accent-accent"
+                />
               </label>
               <div className="space-y-2">
                 <p>테마</p>
@@ -327,7 +395,14 @@ export default function Main({ userId, email }: { userId: string; email: string 
             ) : tab === 'stats' ? (
               <StatsView tasks={tasks} checkinDates={d.checkinDates} today={d.today} />
             ) : (
-              <BacklogView tasks={backlog} tree={tree} today={d.today} actions={actions} onOpen={openNode} />
+              <BacklogView
+                tasks={backlog}
+                repeats={d.repeats}
+                tree={tree}
+                today={d.today}
+                actions={actions}
+                onOpen={openNode}
+              />
             )}
           </div>
         )}
@@ -361,6 +436,7 @@ export default function Main({ userId, email }: { userId: string; email: string 
           <NodeSheet
             taskId={sheetId}
             tasks={tasks}
+            repeats={d.repeats}
             tree={tree}
             stats={stats}
             today={d.today}
@@ -406,9 +482,17 @@ export default function Main({ userId, email }: { userId: string; email: string 
           </div>
         )}
 
-        {d.fresh && !checkedToday && (
-          <CleanupModal key={d.today} items={overdue} today={d.today} streak={streak} actions={actions} />
+        {d.fresh && overdue.length > 0 && cleaned !== d.today && (
+          <CleanupModal
+            key={d.today}
+            items={overdue}
+            todayList={todayList}
+            today={d.today}
+            streak={streak.streak}
+            actions={actions}
+          />
         )}
+        <Celebration />
       </div>
     </RecentDropsContext>
   )

@@ -1,5 +1,5 @@
 import { supabase } from './supabase'
-import type { Task } from './types'
+import type { Rule, Task } from './types'
 
 type DbError = { message: string; code?: string } | null
 
@@ -42,6 +42,7 @@ export type TaskPatch = Partial<
     | 'rollover_count'
     | 'completed_at'
     | 'deleted_at'
+    | 'repeat_id'
   >
 >
 
@@ -88,9 +89,30 @@ export async function apiSetGhostSort(taskId: string, from: string, sort: number
   check(await supabase.from('task_events').update({ from_sort: sort }).eq('task_id', taskId).eq('from_date', from))
 }
 
-export async function apiCheckIn(date: string, kind: 'cleanup' | 'confirm_empty') {
-  const r = await supabase.from('checkins').insert({ date, kind })
+export async function apiCheckIn(date: string) {
+  const r = await supabase.from('checkins').insert({ date, kind: 'done' })
   if (r.error?.code !== DUPLICATE) check(r)
+}
+
+export async function apiSaveRepeat(id: string, title: string, rule: Rule, taskId: string | null) {
+  check(
+    await supabase.rpc('save_repeat', {
+      p_id: id,
+      p_title: title,
+      p_days: rule.days,
+      p_month_day: rule.month_day,
+      p_task: taskId,
+    }),
+  )
+}
+
+export async function apiStopRepeat(id: string, keepId: string | null) {
+  check(await supabase.rpc('stop_repeat', { p_id: id, p_keep: keepId }))
+}
+
+/** 서버가 이 기기와 같은 "오늘"을 쓰도록 시간대를 맞춘다 */
+export async function apiSaveZone(userId: string, tz: string) {
+  check(await supabase.from('user_settings').update({ tz }).eq('user_id', userId))
 }
 
 export async function apiSaveDayStart(userId: string, hour: number) {

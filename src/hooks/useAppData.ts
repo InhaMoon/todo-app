@@ -10,7 +10,10 @@ import {
   apiInsertTask,
   apiLogEvent,
   apiSaveDayStart,
+  apiSaveRepeat,
+  apiSaveZone,
   apiSetGhostSort,
+  apiStopRepeat,
   apiUpdateTask,
   check,
   fetchAll,
@@ -18,7 +21,7 @@ import {
 } from '../lib/actions'
 import { endSort } from '../lib/sort'
 import { useAutoUpdate } from '../lib/update'
-import type { Scale, Task, TaskEvent } from '../lib/types'
+import type { Repeat, Rule, Scale, Task, TaskEvent } from '../lib/types'
 
 export interface NewNode {
   title: string
@@ -63,6 +66,7 @@ export function useAppData(userId: string) {
   const [tasks, setTasks] = useState<Task[]>(cached?.tasks ?? [])
   const [events, setEvents] = useState<TaskEvent[]>(cached?.events ?? [])
   const [checkinDates, setCheckinDates] = useState<string[]>(cached?.checkins ?? [])
+  const [repeats, setRepeats] = useState<Repeat[]>(cached?.repeats ?? [])
   /** 서버에서 한 번이라도 받았는지. 그 전에는 저장해 둔 내용을 보여 준다 */
   const [fresh, setFresh] = useState(false)
   const [error, setError] = useState('')
@@ -91,8 +95,8 @@ export function useAppData(userId: string) {
     loadedAt.current = started
     const cutoff = formatDate(new Date(started - 45 * 86_400_000))
     try {
-      const [s, rows, evs, ck] = await Promise.all([
-        supabase.from('user_settings').select('day_start_hour').maybeSingle(),
+      const [s, rows, evs, ck, rp] = await Promise.all([
+        supabase.from('user_settings').select('day_start_hour,tz').maybeSingle(),
         // 끝난 할 일은 최근 45일 것만. 단, 상위 계획의 진행률에 쓰이는 하위와 주간 이상 목표는 모두
         fetchAll<Task>((from, to) =>
           supabase
@@ -113,16 +117,25 @@ export function useAppData(userId: string) {
             .range(from, to),
         ),
         supabase.from('checkins').select('date').order('date', { ascending: false }).limit(1000),
+        supabase.from('repeats').select('id,title,days,month_day').order('created_at'),
       ])
       check(s)
       check(ck)
+      check(rp)
       // 받는 사이에 바꾼 항목은 응답이 더 오래된 내용이므로 화면의 것을 유지한다
       const mine = new Set(pending.current.keys())
       for (const [id, at] of savedAt.current) if (at >= started) mine.add(id)
-      const hour = (s.data as { day_start_hour: number } | null)?.day_start_hour
+      const saved = s.data as { day_start_hour: number; tz: string } | null
+      const hour = saved?.day_start_hour
+      const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
+      if (saved && zone && saved.tz !== zone) apiSaveZone(userId, zone).catch(() => {})
       if (hour !== undefined && !mine.has('settings')) setDayStartHour(hour)
       setTasks((prev) => [...rows.filter((t) => !mine.has(t.id)), ...prev.filter((t) => mine.has(t.id))])
       setEvents((prev) => [...evs.filter((e) => !mine.has(e.task_id)), ...prev.filter((e) => mine.has(e.task_id))])
+      setRepeats((prev) => {
+        const kept = prev.filter((r) => mine.has(`repeat-${r.id}`))
+        return [...((rp.data ?? []) as Repeat[]).filter((r) => !mine.has(`repeat-${r.id}`)), ...kept]
+      })
       const dates = ((ck.data ?? []) as { date: string }[]).map((r) => r.date)
       setCheckinDates((prev) => [...prev.filter((x) => mine.has(`checkin-${x}`) && !dates.includes(x)), ...dates])
       setError((e) => (e === OFFLINE ? '' : e))
@@ -136,13 +149,13 @@ export function useAppData(userId: string) {
         e instanceof OfflineError ? OFFLINE : `불러오지 못했습니다: ${e instanceof Error ? e.message : String(e)}`,
       )
     }
-  }, [])
+  }, [userId])
 
   useEffect(() => {
     if (!fresh) return
-    const id = setTimeout(() => writeCache(userId, { tasks, events, checkins: checkinDates, dayStartHour }), 500)
+    const id = setTimeout(() => writeCache(userId, { tasks, events, checkins: checkinDates, dayStartHour, repeats }), 500)
     return () => clearTimeout(id)
-  }, [fresh, userId, tasks, events, checkinDates, dayStartHour])
+  }, [fresh, userId, tasks, events, checkinDates, dayStartHour, repeats])
 
   useEffect(() => {
     const id = setTimeout(() => void load(), 0)
@@ -287,6 +300,7 @@ export function useAppData(userId: string) {
         created_at: ts,
         updated_at: ts,
         deleted_at: null,
+        repeat_id: null,
       }
       setTasks((prev) => [...prev, t])
       const plain = p.scale === 'day' && !p.parent_id
@@ -451,9 +465,33 @@ export function useAppData(userId: string) {
       })
     }
 
-    const checkIn = (kind: 'cleanup' | 'confirm_empty') => {
+    const checkIn = () => {
       setCheckinDates((prev) => (prev.includes(today) ? prev : [today, ...prev]))
-      enqueue(`checkin-${today}`, () => apiCheckIn(today, kind))
+      enqueue(`checkin-${today}`, () => apiCheckIn(today))
+    }
+
+    /** 반복 규칙을 만들거나 고친다. 앞으로의 항목은 서버가 만들어 실시간으로 내려온다 */
+    const saveRepeat = (id: string, title: string, rule: Rule, task: Task | null) => {
+      setRepeats((prev) => {
+        const next = { id, title, ...rule }
+        return prev.some((r) => r.id === id) ? prev.map((r) => (r.id === id ? next : r)) : [...prev, next]
+      })
+      if (task && !task.repeat_id) patchLocal(task.id, { repeat_id: id })
+      enqueue(`repeat-${id}`, async () => {
+        // 방금 추가한 할 일이면 먼저 저장되어야 규칙과 이어진다
+        if (task) await chains.current.get(task.id)
+        await apiSaveRepeat(id, title, rule, task?.id ?? null)
+        void load()
+      })
+    }
+
+    const stopRepeat = (id: string, keep: Task | null) => {
+      setRepeats((prev) => prev.filter((r) => r.id !== id))
+      setTasks((prev) => prev.map((t) => (t.repeat_id === id ? { ...t, repeat_id: null } : t)))
+      enqueue(`repeat-${id}`, async () => {
+        await apiStopRepeat(id, keep?.id ?? null)
+        void load()
+      })
     }
 
     const saveDayStart = (hour: number) => {
@@ -481,9 +519,11 @@ export function useAppData(userId: string) {
       purgeTask,
       patchTask,
       checkIn,
+      saveRepeat,
+      stopRepeat,
       saveDayStart,
     }
-  }, [userId, today, enqueue, patchLocal])
+  }, [userId, today, enqueue, patchLocal, load])
 
   const clearError = useCallback(() => setError(''), [])
 
@@ -493,6 +533,7 @@ export function useAppData(userId: string) {
     tasks,
     events,
     checkinDates,
+    repeats,
     ready: fresh || cached !== null,
     fresh,
     error,

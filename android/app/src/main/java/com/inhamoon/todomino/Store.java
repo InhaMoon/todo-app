@@ -72,7 +72,8 @@ final class Store {
     void clear() {
         synchronized (LOCK) {
             String address = pushAddress();
-            prefs.edit().clear().putString("push_address", address).commit();
+            boolean asked = askedNotify();
+            prefs.edit().clear().putString("push_address", address).putBoolean("asked_notify", asked).commit();
         }
     }
 
@@ -96,8 +97,9 @@ final class Store {
         return Today.date(System.currentTimeMillis(), startHour(), ZoneId.systemDefault());
     }
 
-    void saveData(int hour, JSONArray checkins, JSONArray tasks) throws JSONException {
-        JSONObject data = new JSONObject().put("hour", hour).put("checkins", checkins).put("tasks", tasks);
+    /** overdue = 오늘보다 앞선 날에 남은 할 일의 id 목록 */
+    void saveData(int hour, JSONArray checkins, JSONArray tasks, JSONArray overdue) throws JSONException {
+        JSONObject data = new JSONObject().put("hour", hour).put("checkins", checkins).put("tasks", tasks).put("overdue", overdue);
         prefs.edit().putString("data", data.toString()).commit();
     }
 
@@ -106,6 +108,32 @@ final class Store {
         JSONArray a = json("data").optJSONArray("checkins");
         for (int i = 0; a != null && i < a.length(); i++) out.add(a.optJSONObject(i).optString("date"));
         return out;
+    }
+
+    /** 정리하지 않은 지난 할 일 수. 받은 뒤 날짜가 바뀌었으면 그날 끝내지 못한 것도 더한다 */
+    int overdue() {
+        String today = today().toString();
+        JSONObject data = json("data");
+        JSONObject pending = json("pending");
+        JSONArray old = data.optJSONArray("overdue");
+        int n = old == null ? 0 : old.length();
+        JSONArray a = data.optJSONArray("tasks");
+        for (int i = 0; a != null && i < a.length(); i++) {
+            JSONObject o = a.optJSONObject(i);
+            JSONObject p = pending.optJSONObject(o.optString("id"));
+            String status = p != null ? p.optString("status") : o.optString("status");
+            if (today.compareTo(o.optString("scheduled_date")) > 0 && "todo".equals(status)) n++;
+        }
+        return n;
+    }
+
+    /** 알림 허락을 한 번 물었는지 */
+    boolean askedNotify() {
+        return prefs.getBoolean("asked_notify", false);
+    }
+
+    void setAskedNotify() {
+        prefs.edit().putBoolean("asked_notify", true).commit();
     }
 
     /** 오늘 할 일. 아직 보내지 못한 완료 표시도 반영한다 */

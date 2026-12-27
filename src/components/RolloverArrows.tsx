@@ -1,4 +1,5 @@
 import { TONE_COUNT, arrowTone } from '../lib/tones'
+import { flushSync } from 'react-dom'
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 
 export interface RolloverLink {
@@ -39,6 +40,8 @@ export default function RolloverArrows({
       const box = boxRef.current
       if (!box) return
       const b = box.getBoundingClientRect()
+      // 날짜 칸과 같은 스크롤 영역 안의 좌표라서 좌우로 넘길 때는 브라우저가 칸과 함께 옮긴다
+      const left = b.left - box.scrollLeft
       const out: Path[] = []
       for (const l of links) {
         const a = box.querySelector<HTMLElement>(`[data-node="${l.id}@${l.from}"]`)
@@ -60,8 +63,8 @@ export default function RolloverArrows({
         if (cutStart && cutEnd) continue
         const fwd = rc.left >= ra.right
         if (!fwd && rc.right > ra.left) continue
-        const x1 = (fwd ? ra.right : ra.left) - b.left
-        const x2 = (fwd ? rc.left : rc.right) - b.left
+        const x1 = (fwd ? ra.right : ra.left) - left
+        const x2 = (fwd ? rc.left : rc.right) - left
         const y1 = ya - b.top
         const y2 = yc - b.top
         // 양 끝이 수평인 S자 곡선 + 화살촉이 놓일 짧은 수평 구간
@@ -81,7 +84,8 @@ export default function RolloverArrows({
       const sig = JSON.stringify(out)
       if (sig !== last.current) {
         last.current = sig
-        setPaths(out)
+        // 화면에 그려지기 전에 바로 반영해야 스크롤할 때 뒤따라오지 않는다
+        flushSync(() => setPaths(out))
       }
     })
   }, [boxRef, links])
@@ -94,12 +98,15 @@ export default function RolloverArrows({
   useEffect(() => {
     const box = boxRef.current
     if (!box) return
-    box.addEventListener('scroll', compute, true)
+    const onScroll = (e: Event) => {
+      if (e.target !== box) compute()
+    }
+    box.addEventListener('scroll', onScroll, true)
     window.addEventListener('resize', compute)
     const ro = new ResizeObserver(compute)
     ro.observe(box)
     return () => {
-      box.removeEventListener('scroll', compute, true)
+      box.removeEventListener('scroll', onScroll, true)
       window.removeEventListener('resize', compute)
       ro.disconnect()
       cancelAnimationFrame(raf.current)
@@ -107,7 +114,7 @@ export default function RolloverArrows({
   }, [boxRef, compute])
 
   return (
-    <svg className="pointer-events-none absolute inset-0 z-10 h-full w-full">
+    <svg className="pointer-events-none absolute left-0 top-0 z-10 h-full w-px overflow-visible">
       <defs>
         {Array.from({ length: TONE_COUNT }, (_, i) => (
           <marker

@@ -18,6 +18,8 @@ const EMPTY_GHOSTS: Ghost[] = []
 /** 보고 있는 날짜에서 이만큼 떨어진 칸까지만 내용을 그린다 */
 const NEAR = 4
 
+const DAY_TONE: Record<string, string> = { 일: 'text-danger', 토: 'text-sat' }
+
 interface Props {
   tasks: Task[]
   events: TaskEvent[]
@@ -93,7 +95,6 @@ export default function TodayView({ tasks, events, tree, stats, today, actions, 
   }, [events, byId])
 
   const { items: recent } = useRecentDrops()
-  const wrap = useRef<HTMLDivElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const strip = useRef<HTMLDivElement>(null)
   const raf = useRef(0)
@@ -121,7 +122,7 @@ export default function TodayView({ tasks, events, tree, stats, today, actions, 
       const mid = box.scrollLeft + box.clientWidth / 2
       let best = ''
       let bestD = Infinity
-      for (const child of Array.from(box.children) as HTMLElement[]) {
+      for (const child of box.querySelectorAll<HTMLElement>(':scope > [data-date]')) {
         const d = Math.abs(child.offsetLeft + child.offsetWidth / 2 - mid)
         if (d < bestD) {
           bestD = d
@@ -205,7 +206,7 @@ export default function TodayView({ tasks, events, tree, stats, today, actions, 
                   isMon ? 'ml-1.5' : ''
                 } ${isFocus ? 'bg-accent text-on-accent' : d === today ? 'bg-accent/10 text-accent' : 'hover:bg-card'}`}
               >
-                <span className={`text-[10px] ${weekdayKo(d) === '일' && !isFocus ? 'text-danger' : 'opacity-80'}`}>
+                <span className={`text-[10px] ${isFocus ? 'opacity-80' : (DAY_TONE[weekdayKo(d)] ?? 'opacity-80')}`}>
                   {weekdayKo(d)}
                 </span>
                 <span className="text-sm font-semibold leading-tight">{d.slice(8).replace(/^0/, '')}</span>
@@ -242,11 +243,11 @@ export default function TodayView({ tasks, events, tree, stats, today, actions, 
 
       <GoalsStrip tasks={tasks} focus={focus} stats={stats} actions={actions} onOpen={onOpen} />
 
-      <div ref={wrap} className="relative min-h-0 flex-1 overflow-hidden">
+      <div className="min-h-0 flex-1 overflow-hidden">
         <div
           ref={scroller}
           onScroll={onScroll}
-          className="flex h-full snap-x snap-mandatory gap-5 overflow-x-auto px-3 py-3 md:gap-12 md:px-5"
+          className="relative flex h-full snap-x snap-mandatory gap-5 overflow-x-auto px-3 py-3 md:gap-12 md:px-5"
         >
           {days.map((d, i) => {
             if (Math.abs(i - focusAt) > NEAR)
@@ -266,8 +267,8 @@ export default function TodayView({ tasks, events, tree, stats, today, actions, 
               />
             )
           })}
+          <RolloverArrows boxRef={scroller} links={links} />
         </div>
-        <RolloverArrows boxRef={wrap} links={links} />
       </div>
     </div>
   )

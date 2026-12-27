@@ -71,14 +71,12 @@ export function yearStart(date: string): string {
   return `${parseDate(date).getFullYear()}-01-01`
 }
 
-/** 하루 단위 상대 표기 (짧게): 오늘/내일/어제/모레/그제, 그 외 D+n / D-n */
+/** 하루 단위 상대 표기 (짧게): 오늘/내일/어제, 그 외 D+n / D-n */
 export function relativeShort(date: string, today: string): string {
   const n = daysBetween(today, date)
   if (n === 0) return '오늘'
   if (n === 1) return '내일'
   if (n === -1) return '어제'
-  if (n === 2) return '모레'
-  if (n === -2) return '그제'
   return n > 0 ? `D+${n}` : `D${n}`
 }
 

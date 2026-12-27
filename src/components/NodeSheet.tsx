@@ -13,7 +13,8 @@ import {
   type Tree,
 } from '../lib/tree'
 import type { Task } from '../lib/types'
-import { IconArrowRight, IconCheck, IconChevronLeft, IconChevronRight, IconInbox, IconX } from './Icons'
+import AddChild from './AddChild'
+import { IconArrowRight, IconChevronLeft, IconChevronRight, IconInbox, IconPlus, IconX } from './Icons'
 
 interface Props {
   taskId: string
@@ -68,6 +69,7 @@ function FootBtn({
 function SheetBody({ task, tasks, tree, stats, today, actions, onOpen, onClose }: Props & { task: Task }) {
   const [title, setTitle] = useState(task.title)
   const [customStage, setCustomStage] = useState('')
+  const [adding, setAdding] = useState(false)
   const [picking, setPicking] = useState(false)
 
   const s = stats.get(task.id)
@@ -300,6 +302,17 @@ function SheetBody({ task, tasks, tree, stats, today, actions, onOpen, onClose }
           )}
         </div>
 
+        {adding && (
+          <AddChild
+            parent={task}
+            tree={tree}
+            today={today}
+            actions={actions}
+            autoFocus
+            onClose={() => setAdding(false)}
+          />
+        )}
+
         <div className="flex justify-end gap-2 pt-1">
           {task.status === 'dropped' ? (
             <button
@@ -310,13 +323,11 @@ function SheetBody({ task, tasks, tree, stats, today, actions, onOpen, onClose }
             </button>
           ) : (
             <>
-              <FootBtn
-                label={task.status === 'done' ? '완료 취소' : '완료'}
-                on={task.status === 'done'}
-                onClick={() => run(() => actions.toggleDone(task))}
-              >
-                <IconCheck className="h-5 w-5" />
-              </FootBtn>
+              {task.status !== 'done' && (
+                <FootBtn label="세부 계획 추가" on={adding} onClick={() => setAdding((v) => !v)}>
+                  <IconPlus className="h-5 w-5" />
+                </FootBtn>
+              )}
               {next && task.status !== 'done' && (
                 <FootBtn label={next.label} onClick={() => run(() => actions.moveTask(task, next.key))}>
                   <IconArrowRight className="h-5 w-5" />

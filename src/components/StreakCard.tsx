@@ -13,19 +13,19 @@ interface Props {
 export default function StreakCard({ checkinDates, today, done, total }: Props) {
   const { streak, checkedToday } = computeStreak(checkinDates, today)
   const set = new Set(checkinDates)
-  const week = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6))
+  const week = Array.from({ length: 7 }, (_, i) => addDays(today, i - parseDate(today).getDay()))
   const pct = total ? done / total : 0
   const R = 13
   const C = 2 * Math.PI * R
 
   return (
     <div className="flex items-center gap-2 rounded-2xl border border-line bg-card px-2 md:gap-3 md:px-3 py-1.5">
-      <div className={`flex items-center gap-0.5 md:gap-1 ${checkedToday ? 'text-warn' : 'text-sub'}`}>
+      <div className={`flex items-center gap-0.5 md:gap-1 ${checkedToday ? 'text-flame' : 'text-sub'}`}>
         <IconFlame className="h-7 w-7 md:h-9 md:w-9" />
         <span className="text-2xl font-extrabold leading-none md:text-3xl">{streak}</span>
         <span className="text-xs font-bold md:text-sm">일</span>
       </div>
-      <div className="flex gap-1.5" title="최근 7일 출석">
+      <div className="flex gap-1.5" title="이번 주 출석">
         {week.map((d) => (
           <span key={d} className="flex w-2.5 flex-col items-center gap-0.5">
             <span className={`text-[9px] leading-none ${d === today ? 'font-bold text-accent' : 'text-sub'}`}>
@@ -33,7 +33,13 @@ export default function StreakCard({ checkinDates, today, done, total }: Props) 
             </span>
             <span
               className={`h-2.5 w-2.5 rounded-full ${
-                set.has(d) ? 'bg-accent' : d === today ? 'border border-accent' : 'bg-line'
+                set.has(d)
+                  ? 'bg-accent'
+                  : d === today
+                    ? 'border border-accent'
+                    : d > today
+                      ? 'border border-line'
+                      : 'bg-line'
               }`}
             />
           </span>

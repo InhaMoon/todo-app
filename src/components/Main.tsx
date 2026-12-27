@@ -14,6 +14,13 @@ import CleanupModal from './CleanupModal'
 import Logo from './Logo'
 import StreakCard from './StreakCard'
 
+interface Ask {
+  kind: 'done' | 'drop'
+  task: Task
+  rest: Task[]
+  reason?: string
+}
+
 export default function Main({ userId, email }: { userId: string; email: string }) {
   const d = useAppData(userId)
   const [showSettings, setShowSettings] = useState(false)
@@ -43,8 +50,8 @@ export default function Main({ userId, email }: { userId: string; email: string 
   const stats = useMemo(() => computeStats(tree), [tree])
 
   const [theme, setTheme] = useState(loadTheme)
-  /** 하위가 남은 채로 완료하려는 상위 계획 */
-  const [askDone, setAskDone] = useState<{ task: Task; rest: Task[] } | null>(null)
+  /** 하위가 남은 채로 완료·포기하려는 상위 계획 */
+  const [ask, setAsk] = useState<Ask | null>(null)
 
   // actions가 데이터가 바뀔 때마다 새로 만들어지면 모든 행이 다시 그려지므로 최신 값은 ref로 읽는다
   const latest = useRef({ tree, recent })
@@ -53,42 +60,60 @@ export default function Main({ userId, email }: { userId: string; email: string 
   }, [tree, recent])
 
   const timers = useRef(new Map<string, number>())
-  const actions = useMemo(
-    () => ({
-      ...d.actions,
-      toggleDone: (t: Task) => {
-        const { tree, recent } = latest.current
-        const rest =
-          t.status === 'done'
-            ? []
-            : [...descendants(tree, t.id)].flatMap((id) => {
-                const c = tree.byId.get(id)
-                return c && c.status === 'todo' && !recent.has(id) ? [c] : []
-              })
-        if (rest.length) setAskDone({ task: t, rest })
-        else d.actions.toggleDone(t)
-      },
-      dropTask: (t: Task, reason?: string) => {
-        d.actions.dropTask(t, reason)
-        setRecent((prev) => new Map(prev).set(t.id, t))
+  /** 상위와 함께 포기한 하위들. 상위를 되돌리면 같이 되돌린다 */
+  const together = useRef(new Map<string, string[]>())
+  const { dropTask, undoDrop } = d.actions
+  const dropAll = useCallback(
+    (list: Task[], reason?: string) => {
+      together.current.set(
+        list[0].id,
+        list.slice(1).map((t) => t.id),
+      )
+      for (const t of list) {
+        dropTask(t, reason)
         clearTimeout(timers.current.get(t.id))
         timers.current.set(
           t.id,
           window.setTimeout(() => forget(t.id), UNDO_MS),
         )
-      },
-    }),
-    [d.actions, forget],
+      }
+      setRecent((prev) => new Map([...prev, ...list.map((t) => [t.id, t] as const)]))
+    },
+    [dropTask, forget],
   )
 
-  const { undoDrop } = d.actions
+  const actions = useMemo(() => {
+    const openBelow = (id: string) => {
+      const { tree, recent } = latest.current
+      return [...descendants(tree, id)].flatMap((k) => {
+        const c = tree.byId.get(k)
+        return c && c.status === 'todo' && !recent.has(k) ? [c] : []
+      })
+    }
+    return {
+      ...d.actions,
+      toggleDone: (t: Task) => {
+        const rest = t.status === 'done' ? [] : openBelow(t.id)
+        if (rest.length) setAsk({ kind: 'done', task: t, rest })
+        else d.actions.toggleDone(t)
+      },
+      dropTask: (t: Task, reason?: string) => {
+        const rest = openBelow(t.id)
+        if (rest.length) setAsk({ kind: 'drop', task: t, rest, reason })
+        else dropAll([t], reason)
+      },
+    }
+  }, [d.actions, dropAll])
+
   const drops = useMemo(
     () => ({
       items: recent,
       undo: (id: string) => {
-        const t = recent.get(id)
-        if (t) undoDrop(t)
-        forget(id)
+        for (const k of [id, ...(together.current.get(id) ?? [])]) {
+          const t = recent.get(k)
+          if (t) undoDrop(t)
+          forget(k)
+        }
       },
     }),
     [recent, undoDrop, forget],
@@ -99,20 +124,23 @@ export default function Main({ userId, email }: { userId: string; email: string 
       if (e.key !== 'Escape' || e.isComposing) return
       // 입력 중이던 내용이 저장되도록 먼저 포커스를 뺀다
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
-      if (askDone) setAskDone(null)
+      if (ask) setAsk(null)
       else if (sheetId) setSheetId(null)
       else setShowSettings(false)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [askDone, sheetId])
+  }, [ask, sheetId])
 
   const finish = (withKids: boolean) => {
-    if (!askDone) return
-    if (withKids) askDone.rest.forEach((t) => d.actions.toggleDone(t))
-    d.actions.toggleDone(askDone.task)
-    setAskDone(null)
+    if (!ask) return
+    const rest = withKids ? ask.rest : []
+    if (ask.kind === 'drop') dropAll([ask.task, ...rest], ask.reason)
+    else [...rest, ask.task].forEach((t) => d.actions.toggleDone(t))
+    setAsk(null)
   }
+
+  const verb = ask?.kind === 'drop' ? '포기' : '완료'
 
   const openNode = useCallback((t: { id: string }) => setSheetId(t.id), [])
 
@@ -308,33 +336,35 @@ export default function Main({ userId, email }: { userId: string; email: string 
           />
         )}
 
-        {askDone && (
+        {ask && (
           <div
             className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-4"
-            onClick={() => setAskDone(null)}
+            onClick={() => setAsk(null)}
           >
             <div
               role="dialog"
-              aria-label="하위 계획 완료 확인"
+              aria-label={`하위 계획 ${verb} 확인`}
               onClick={(e) => e.stopPropagation()}
               className="w-full max-w-sm space-y-3 rounded-2xl bg-card p-5 shadow-xl"
             >
-              <p className="font-bold">하위 계획 {askDone.rest.length}개도 완료할까요?</p>
-              <p className="truncate text-sm text-sub">{askDone.rest.map((t) => t.title).join(', ')}</p>
+              <p className="font-bold">
+                하위 계획 {ask.rest.length}개도 {verb}할까요?
+              </p>
+              <p className="truncate text-sm text-sub">{ask.rest.map((t) => t.title).join(', ')}</p>
               <div className="flex gap-2 text-sm">
                 <button
                   onClick={() => finish(true)}
                   className="flex-1 rounded-lg bg-accent py-2.5 font-semibold text-on-accent hover:bg-accent-hover"
                 >
-                  모두 완료
+                  모두 {verb}
                 </button>
                 <button
                   onClick={() => finish(false)}
                   className="flex-1 rounded-lg border border-line py-2.5 hover:bg-paper"
                 >
-                  이것만 완료
+                  이것만 {verb}
                 </button>
-                <button onClick={() => setAskDone(null)} className="rounded-lg px-3 py-2.5 text-sub hover:bg-paper">
+                <button onClick={() => setAsk(null)} className="rounded-lg px-3 py-2.5 text-sub hover:bg-paper">
                   취소
                 </button>
               </div>

@@ -1,15 +1,14 @@
-import { Fragment, memo, useMemo, useState } from 'react'
+import { memo, useMemo, useState } from 'react'
 import type { Actions } from '../hooks/useAppData'
 import { useRowDrop } from '../hooks/useRowDrop'
 import { COLUMN_BOX, buildColumn, type Ghost, type Row } from '../lib/column'
 import { monthDay, parseDate, relativeShort, weekdayRel } from '../lib/dates'
 import { setDrag } from '../lib/dnd'
 import { useRecentDrops } from '../lib/drops'
-import { INDENT } from '../lib/place'
+import { loadDraft, saveDraft } from '../lib/drafts'
 import type { Tree } from '../lib/tree'
 import type { Task } from '../lib/types'
 import { arrowTone } from '../lib/tones'
-import AddChild from './AddChild'
 import { DropLine, DropZones } from './DropHint'
 import { FamilyCard, RowShell } from './Family'
 import { IconArrowRight } from './Icons'
@@ -29,8 +28,11 @@ interface Props {
 }
 
 function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, tones }: Props) {
-  const [title, setTitle] = useState('')
-  const [adding, setAdding] = useState<string | null>(null)
+  const [title, setTitleState] = useState(() => loadDraft(date))
+  const setTitle = (v: string) => {
+    setTitleState(v)
+    saveDraft(date, v)
+  }
   const { items: recent } = useRecentDrops()
 
   // 지난 날은 완료 항목도 흔적과 함께 자유롭게 정렬, 오늘 이후는 끝난 묶음을 아래로 내림
@@ -97,7 +99,11 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
             <span className="text-2xl font-bold leading-none tracking-tight">
               {d.getMonth() + 1}월 {d.getDate()}일
             </span>
-            <span className={`text-sm font-medium ${d.getDay() === 0 ? 'text-danger' : 'text-sub'}`}>
+            <span
+              className={`text-sm font-medium ${
+                d.getDay() === 0 ? 'text-danger' : d.getDay() === 6 ? 'text-sat' : 'text-sub'
+              }`}
+            >
               {weekdayRel(date, today)}
             </span>
           </div>
@@ -148,28 +154,14 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
                   row.ghost ? (
                     ghostRow(row, row.ghost)
                   ) : (
-                    <Fragment key={row.id}>
-                      <TaskItem
-                        row={row}
-                        today={today}
-                        actions={actions}
-                        draggable={!b.sunk}
-                        onOpen={onOpen}
-                        onAdd={setAdding}
-                      />
-                      {adding === row.id && (
-                        <li className="py-1.5 pr-2.5" style={{ paddingLeft: 10 + (row.depth + 1) * INDENT }}>
-                          <AddChild
-                            parent={row.task}
-                            tree={tree}
-                            today={today}
-                            actions={actions}
-                            autoFocus
-                            onClose={() => setAdding(null)}
-                          />
-                        </li>
-                      )}
-                    </Fragment>
+                    <TaskItem
+                      key={row.id}
+                      row={row}
+                      today={today}
+                      actions={actions}
+                      draggable={!b.sunk}
+                      onOpen={onOpen}
+                    />
                   ),
                 )}
               </FamilyCard>

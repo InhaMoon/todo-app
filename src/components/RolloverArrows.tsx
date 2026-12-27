@@ -12,8 +12,6 @@ export interface RolloverLink {
 
 interface Path {
   key: string
-  from: string
-  to: string
   d: string
   x1: number
   y1: number
@@ -21,9 +19,6 @@ interface Path {
   cutStart: boolean
   cutEnd: boolean
 }
-
-/** 스크롤이 멈췄다고 보는 시간 */
-const SETTLE_MS = 120
 
 const n = (v: number) => v.toFixed(1)
 
@@ -36,8 +31,6 @@ export default function RolloverArrows({
   links: RolloverLink[]
 }) {
   const [paths, setPaths] = useState<Path[]>([])
-  /** 상하로 스크롤 중인 칸 */
-  const [moving, setMoving] = useState<string | null>(null)
   const last = useRef('')
   const raf = useRef(0)
 
@@ -80,8 +73,6 @@ export default function RolloverArrows({
         const h = (end - x1) * 0.75
         out.push({
           key: l.key,
-          from: l.from,
-          to: l.to,
           x1,
           y1,
           tone: l.tone,
@@ -107,17 +98,9 @@ export default function RolloverArrows({
   useEffect(() => {
     const box = boxRef.current
     if (!box) return
-    // 칸의 상하 스크롤은 브라우저가 먼저 화면을 옮기므로 화살표가 뒤처진다. 움직이는 동안 숨겼다가 멈추면 맞춰 보여 준다
-    let timer = 0
+    // 칸 안의 상하 스크롤만 다시 계산한다. 좌우는 화살표도 같은 스크롤 영역 안에 있어 브라우저가 함께 옮긴다
     const onScroll = (e: Event) => {
-      if (e.target === box) return
-      const date = (e.target as HTMLElement).closest<HTMLElement>('[data-date]')?.dataset.date ?? null
-      flushSync(() => setMoving(date))
-      clearTimeout(timer)
-      timer = window.setTimeout(() => {
-        compute()
-        setMoving(null)
-      }, SETTLE_MS)
+      if (e.target !== box) compute()
     }
     box.addEventListener('scroll', onScroll, true)
     window.addEventListener('resize', compute)
@@ -128,7 +111,6 @@ export default function RolloverArrows({
       window.removeEventListener('resize', compute)
       ro.disconnect()
       cancelAnimationFrame(raf.current)
-      clearTimeout(timer)
     }
   }, [boxRef, compute])
 
@@ -151,11 +133,7 @@ export default function RolloverArrows({
         ))}
       </defs>
       {paths.map((p) => (
-        <g
-          key={p.key}
-          data-arrow
-          className={p.from === moving || p.to === moving ? 'opacity-0' : 'transition-opacity duration-150'}
-        >
+        <g key={p.key} data-arrow>
           {!p.cutStart && <circle cx={p.x1} cy={p.y1} r="3.5" style={{ fill: arrowTone(p.tone) }} />}
           <path
             d={p.d}

@@ -12,6 +12,7 @@ import { arrowTone } from '../lib/tones'
 import { DropLine, DropZones } from './DropHint'
 import { FamilyCard, RowShell } from './Family'
 import { IconArrowRight } from './Icons'
+import SyncScroll from './SyncScroll'
 import TaskItem from './TaskItem'
 
 interface Props {
@@ -139,62 +140,59 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
         </button>
       )}
 
-      <div ref={body} data-col-body className="relative min-h-0 flex-1 overflow-y-auto overscroll-y-contain pr-0.5">
-        {/* 짧은 목록도 상하 스크롤로 인식되게 해서, 세로로 쓸 때 옆 날짜로 넘어가지 않게 한다 */}
-        <div className="space-y-1.5 pointer-coarse:min-h-[calc(100%+1px)]">
-          {drop && drop.mode === 'line' && <DropLine y={drop.y} left={drop.left} release={drop.release} />}
-          {drop && drop.mode !== 'line' && (
-            <div className="absolute right-0 z-20" style={{ top: drop.y, left: drop.left, height: drop.h }}>
-              <DropZones mode={drop.mode} own={drop.own} />
-            </div>
-          )}
-          {col.blocks.length > 0 && (
-            <ul className="space-y-1.5">
-              {col.blocks.map((b) => (
-                <FamilyCard key={b.key} block={b} today={today} onOpen={onOpen}>
-                  {b.rows.map((row) =>
-                    row.ghost ? (
-                      ghostRow(row, row.ghost)
-                    ) : (
-                      <TaskItem
-                        key={row.id}
-                        row={row}
-                        today={today}
-                        actions={actions}
-                        draggable={!b.sunk}
-                        onOpen={onOpen}
-                      />
-                    ),
-                  )}
-                </FamilyCard>
+      <SyncScroll contentRef={body}>
+        {drop && drop.mode === 'line' && <DropLine y={drop.y} left={drop.left} release={drop.release} />}
+        {drop && drop.mode !== 'line' && (
+          <div className="absolute right-0 z-20" style={{ top: drop.y, left: drop.left, height: drop.h }}>
+            <DropZones mode={drop.mode} own={drop.own} />
+          </div>
+        )}
+        {col.blocks.length > 0 && (
+          <ul className="space-y-1.5">
+            {col.blocks.map((b) => (
+              <FamilyCard key={b.key} block={b} today={today} onOpen={onOpen}>
+                {b.rows.map((row) =>
+                  row.ghost ? (
+                    ghostRow(row, row.ghost)
+                  ) : (
+                    <TaskItem
+                      key={row.id}
+                      row={row}
+                      today={today}
+                      actions={actions}
+                      draggable={!b.sunk}
+                      onOpen={onOpen}
+                    />
+                  ),
+                )}
+              </FamilyCard>
+            ))}
+          </ul>
+        )}
+        {total === 0 && ghosts.length === 0 && dropped.length === 0 && (
+          <p className="px-1 pt-6 text-center text-xs text-sub">
+            {isPast ? '기록 없음' : `${monthDay(date)}에 할 일을 추가하거나 다른 날에서 끌어다 놓으세요`}
+          </p>
+        )}
+        {dropped.length > 0 && (
+          <details className="pt-1">
+            <summary className="cursor-pointer select-none text-xs text-sub">포기 {dropped.length}</summary>
+            <ul className="mt-1 space-y-0.5">
+              {dropped.map((t) => (
+                <li key={t.id} className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-sub">
+                  <span className="flex-1 truncate line-through">{t.title}</span>
+                  <button
+                    onClick={() => actions.restoreTask(t)}
+                    className="rounded px-2 py-1 text-xs hover:bg-paper hover:text-ink"
+                  >
+                    되돌리기
+                  </button>
+                </li>
               ))}
             </ul>
-          )}
-          {total === 0 && ghosts.length === 0 && dropped.length === 0 && (
-            <p className="px-1 pt-6 text-center text-xs text-sub">
-              {isPast ? '기록 없음' : `${monthDay(date)}에 할 일을 추가하거나 다른 날에서 끌어다 놓으세요`}
-            </p>
-          )}
-          {dropped.length > 0 && (
-            <details className="pt-1">
-              <summary className="cursor-pointer select-none text-xs text-sub">포기 {dropped.length}</summary>
-              <ul className="mt-1 space-y-0.5">
-                {dropped.map((t) => (
-                  <li key={t.id} className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-sub">
-                    <span className="flex-1 truncate line-through">{t.title}</span>
-                    <button
-                      onClick={() => actions.restoreTask(t)}
-                      className="rounded px-2 py-1 text-xs hover:bg-paper hover:text-ink"
-                    >
-                      되돌리기
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </details>
-          )}
-        </div>
-      </div>
+          </details>
+        )}
+      </SyncScroll>
     </section>
   )
 }

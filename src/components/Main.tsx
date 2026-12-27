@@ -15,7 +15,7 @@ import Logo from './Logo'
 import StreakCard from './StreakCard'
 
 interface Ask {
-  kind: 'done' | 'drop'
+  kind: 'done' | 'drop' | 'delete'
   task: Task
   rest: Task[]
   reason?: string
@@ -39,10 +39,11 @@ export default function Main({ userId, email }: { userId: string; email: string 
     })
   }, [])
   const tasks = useMemo(() => {
-    if (recent.size === 0) return d.tasks
-    return d.tasks.map((t) => {
+    if (recent.size === 0 && !d.tasks.some((t) => t.deleted_at)) return d.tasks
+    return d.tasks.flatMap((t) => {
       const was = t.status === 'dropped' ? recent.get(t.id) : undefined
-      return was ? { ...t, status: was.status } : t
+      if (was) return [{ ...t, status: was.status }]
+      return t.deleted_at ? [] : [t]
     })
   }, [d.tasks, recent])
 
@@ -50,7 +51,7 @@ export default function Main({ userId, email }: { userId: string; email: string 
   const stats = useMemo(() => computeStats(tree), [tree])
 
   const [theme, setTheme] = useState(loadTheme)
-  /** 하위가 남은 채로 완료·포기하려는 상위 계획 */
+  /** 하위가 남은 채로 완료·포기·삭제하려는 상위 계획 */
   const [ask, setAsk] = useState<Ask | null>(null)
 
   // actions가 데이터가 바뀔 때마다 새로 만들어지면 모든 행이 다시 그려지므로 최신 값은 ref로 읽는다
@@ -60,50 +61,59 @@ export default function Main({ userId, email }: { userId: string; email: string 
   }, [tree, recent])
 
   const timers = useRef(new Map<string, number>())
-  /** 상위와 함께 포기한 하위들. 상위를 되돌리면 같이 되돌린다 */
+  /** 상위와 함께 포기·삭제한 하위들. 상위를 되돌리면 같이 되돌린다 */
   const together = useRef(new Map<string, string[]>())
-  const { dropTask, undoDrop } = d.actions
-  const dropAll = useCallback(
-    (list: Task[], reason?: string) => {
+  const { dropTask, undoDrop, deleteTask, undoDelete, purgeTask } = d.actions
+  const removeAll = useCallback(
+    (kind: 'drop' | 'delete', list: Task[], reason?: string) => {
       together.current.set(
         list[0].id,
         list.slice(1).map((t) => t.id),
       )
       for (const t of list) {
-        dropTask(t, reason)
+        if (kind === 'drop') dropTask(t, reason)
+        else deleteTask(t)
         clearTimeout(timers.current.get(t.id))
         timers.current.set(
           t.id,
-          window.setTimeout(() => forget(t.id), UNDO_MS),
+          window.setTimeout(() => {
+            forget(t.id)
+            if (kind === 'delete') purgeTask(t.id)
+          }, UNDO_MS),
         )
       }
       setRecent((prev) => new Map([...prev, ...list.map((t) => [t.id, t] as const)]))
     },
-    [dropTask, forget],
+    [dropTask, deleteTask, purgeTask, forget],
   )
 
   const actions = useMemo(() => {
-    const openBelow = (id: string) => {
+    const below = (id: string, openOnly: boolean) => {
       const { tree, recent } = latest.current
       return [...descendants(tree, id)].flatMap((k) => {
         const c = tree.byId.get(k)
-        return c && c.status === 'todo' && !recent.has(k) ? [c] : []
+        return c && (openOnly ? c.status === 'todo' : c.status !== 'dropped') && !recent.has(k) ? [c] : []
       })
     }
     return {
       ...d.actions,
       toggleDone: (t: Task) => {
-        const rest = t.status === 'done' ? [] : openBelow(t.id)
+        const rest = t.status === 'done' ? [] : below(t.id, true)
         if (rest.length) setAsk({ kind: 'done', task: t, rest })
         else d.actions.toggleDone(t)
       },
       dropTask: (t: Task, reason?: string) => {
-        const rest = openBelow(t.id)
+        const rest = below(t.id, true)
         if (rest.length) setAsk({ kind: 'drop', task: t, rest, reason })
-        else dropAll([t], reason)
+        else removeAll('drop', [t], reason)
+      },
+      deleteTask: (t: Task) => {
+        const rest = below(t.id, false)
+        if (rest.length) setAsk({ kind: 'delete', task: t, rest })
+        else removeAll('delete', [t])
       },
     }
-  }, [d.actions, dropAll])
+  }, [d.actions, removeAll])
 
   const drops = useMemo(
     () => ({
@@ -111,12 +121,13 @@ export default function Main({ userId, email }: { userId: string; email: string 
       undo: (id: string) => {
         for (const k of [id, ...(together.current.get(id) ?? [])]) {
           const t = recent.get(k)
-          if (t) undoDrop(t)
+          clearTimeout(timers.current.get(k))
+          if (t) (d.tasks.find((x) => x.id === k)?.deleted_at ? undoDelete : undoDrop)(t)
           forget(k)
         }
       },
     }),
-    [recent, undoDrop, forget],
+    [recent, d.tasks, undoDrop, undoDelete, forget],
   )
 
   useEffect(() => {
@@ -135,12 +146,12 @@ export default function Main({ userId, email }: { userId: string; email: string 
   const finish = (withKids: boolean) => {
     if (!ask) return
     const rest = withKids ? ask.rest : []
-    if (ask.kind === 'drop') dropAll([ask.task, ...rest], ask.reason)
+    if (ask.kind !== 'done') removeAll(ask.kind, [ask.task, ...rest], ask.reason)
     else [...rest, ask.task].forEach((t) => d.actions.toggleDone(t))
     setAsk(null)
   }
 
-  const verb = ask?.kind === 'drop' ? '포기' : '완료'
+  const verb = ask?.kind === 'drop' ? '포기' : ask?.kind === 'delete' ? '삭제' : '완료'
 
   const openNode = useCallback((t: { id: string }) => setSheetId(t.id), [])
 

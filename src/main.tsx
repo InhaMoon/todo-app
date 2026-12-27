@@ -6,6 +6,8 @@ import App from './App.tsx'
 
 applyTheme(loadTheme())
 
+sessionStorage.removeItem('reload')
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />

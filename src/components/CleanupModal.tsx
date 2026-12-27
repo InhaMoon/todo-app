@@ -19,15 +19,16 @@ export default function CleanupModal({ items, today, streak, actions }: Props) {
   const [reasons, setReasons] = useState<Record<string, string>>({})
 
   const { checkIn } = actions
-  // 포기 확인 창에서 취소하면 목록에 남으므로, 실제로 모두 비었을 때 출석으로 인정한다
+  // 확인 창에서 취소하면 목록에 남으므로, 실제로 모두 비었을 때 출석으로 인정한다
   const finished = acted && items.length === 0
   useEffect(() => {
     if (finished) checkIn('cleanup')
   }, [finished, checkIn])
 
-  function handle(task: Task, kind: 'rollover' | 'backlog' | 'drop') {
+  function handle(task: Task, kind: 'rollover' | 'done' | 'backlog' | 'drop') {
     const reason = reasons[task.id] || undefined
     if (kind === 'rollover') actions.moveTask(task, today, reason)
+    else if (kind === 'done') actions.toggleDone(task)
     else if (kind === 'backlog') actions.moveTask(task, null, reason)
     else actions.dropTask(task, reason)
     setActed(true)
@@ -66,22 +67,28 @@ export default function CleanupModal({ items, today, streak, actions }: Props) {
                       {t.scheduled_date && `${monthDay(t.scheduled_date)}(${weekdayKo(t.scheduled_date)})`}
                     </span>
                   </div>
-                  <div className="flex gap-2 text-sm">
+                  <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
                     <button
                       onClick={() => handle(t, 'rollover')}
-                      className="flex-1 rounded-lg bg-accent py-1.5 text-on-accent transition-colors hover:bg-accent-hover active:scale-[0.98]"
+                      className="rounded-lg bg-accent py-1.5 text-on-accent transition-colors hover:bg-accent-hover active:scale-[0.98]"
                     >
                       오늘로 이월
                     </button>
                     <button
+                      onClick={() => handle(t, 'done')}
+                      className="rounded-lg border border-accent bg-card py-1.5 font-medium text-accent transition-colors hover:bg-accent/10 active:scale-[0.98]"
+                    >
+                      완료했음
+                    </button>
+                    <button
                       onClick={() => handle(t, 'backlog')}
-                      className="flex-1 rounded-lg border border-line bg-card py-1.5 transition-colors hover:bg-line active:scale-[0.98]"
+                      className="rounded-lg border border-line bg-card py-1.5 transition-colors hover:bg-line active:scale-[0.98]"
                     >
                       나중에
                     </button>
                     <button
                       onClick={() => handle(t, 'drop')}
-                      className="flex-1 rounded-lg border border-line bg-card py-1.5 text-danger transition-colors hover:bg-line active:scale-[0.98]"
+                      className="rounded-lg border border-line bg-card py-1.5 text-danger transition-colors hover:bg-line active:scale-[0.98]"
                     >
                       포기
                     </button>

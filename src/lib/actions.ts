@@ -41,6 +41,7 @@ export type TaskPatch = Partial<
     | 'sort_order'
     | 'rollover_count'
     | 'completed_at'
+    | 'deleted_at'
   >
 >
 
@@ -54,6 +55,10 @@ export async function apiInsertTask(row: Record<string, unknown>) {
 
 export async function apiUpdateTask(id: string, patch: TaskPatch) {
   check(await supabase.from('tasks').update(patch).eq('id', id))
+}
+
+export async function apiDeleteTask(id: string) {
+  check(await supabase.from('tasks').delete().eq('id', id))
 }
 
 export async function apiLogEvent(

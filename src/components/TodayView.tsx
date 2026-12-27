@@ -23,6 +23,8 @@ const NEAR = 4
 
 /** 플래너에서 넘겨 볼 수 있는 가장 먼 날 */
 const MAX_AHEAD = 180
+/** 지난 기록을 넘겨 볼 수 있는 기간 (이보다 오래된 완료 항목은 불러오지 않는다) */
+const MAX_BACK = 45
 
 const DAY_TONE: Record<string, string> = { 일: 'text-danger', 토: 'text-sat' }
 
@@ -69,7 +71,17 @@ export default function TodayView({ tasks, events, tree, stats, today, actions, 
     }
     return last
   }, [tasks, today])
-  const days = useMemo(() => dateRange(addDays(today, -14), lastDay), [today, lastDay])
+  const firstDay = useMemo(() => {
+    const limit = addDays(today, -MAX_BACK)
+    let first = addDays(today, -14)
+    const see = (d: string | null) => {
+      if (d && d < first) first = d < limit ? limit : d
+    }
+    for (const t of tasks) if (t.scale === 'day' && t.status !== 'dropped') see(t.scheduled_date)
+    for (const e of events) see(e.from_date)
+    return first
+  }, [tasks, events, today])
+  const days = useMemo(() => dateRange(firstDay, lastDay), [firstDay, lastDay])
 
   const dayTasks = useMemo(() => tasks.filter((t) => t.scale === 'day'), [tasks])
   const byDate = useMemo(() => {

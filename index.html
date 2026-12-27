@@ -5,6 +5,23 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>ToDomino</title>
+    <script>
+      // 배포 직후 잠깐 옛 파일 주소를 받아 화면이 비면, 새 파일이 준비될 때까지 다시 연다
+      addEventListener(
+        'error',
+        function (e) {
+          var url = e.target && (e.target.src || e.target.href)
+          if (!url || url.indexOf(location.origin + '/assets/') !== 0) return
+          var n = Number(sessionStorage.getItem('reload') || 0)
+          if (n >= 6) return
+          sessionStorage.setItem('reload', n + 1)
+          setTimeout(function () {
+            location.reload()
+          }, 1000 + n * 1500)
+        },
+        true,
+      )
+    </script>
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
     <link
       rel="stylesheet"

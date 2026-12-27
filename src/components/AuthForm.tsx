@@ -2,6 +2,12 @@ import { useState } from 'react'
 import Logo from './Logo'
 import { supabase } from '../lib/supabase'
 
+const MESSAGES: Record<string, string> = {
+  'Invalid login credentials': '이메일이나 비밀번호가 맞지 않습니다.',
+  'User already registered': '이미 가입된 이메일입니다. 로그인하세요.',
+  'Failed to fetch': '인터넷 연결을 확인하세요.',
+}
+
 export default function AuthForm() {
   const [mode, setMode] = useState<'signin' | 'signup'>('signin')
   const [email, setEmail] = useState('')
@@ -15,10 +21,10 @@ export default function AuthForm() {
     setMsg('')
     if (mode === 'signin') {
       const { error } = await supabase.auth.signInWithPassword({ email, password })
-      if (error) setMsg(error.message)
+      if (error) setMsg(MESSAGES[error.message] ?? error.message)
     } else {
       const { data, error } = await supabase.auth.signUp({ email, password })
-      if (error) setMsg(error.message)
+      if (error) setMsg(MESSAGES[error.message] ?? error.message)
       else if (!data.session) setMsg('가입 완료. 이메일 인증이 켜져 있으면 메일의 링크를 확인하세요.')
     }
     setBusy(false)

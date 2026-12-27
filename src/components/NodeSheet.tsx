@@ -14,7 +14,7 @@ import {
 } from '../lib/tree'
 import type { Task } from '../lib/types'
 import AddChild from './AddChild'
-import { IconArrowRight, IconChevronLeft, IconChevronRight, IconInbox, IconPlus, IconX } from './Icons'
+import { IconArrowRight, IconChevronLeft, IconChevronRight, IconFlag, IconInbox, IconPlus, IconX } from './Icons'
 
 interface Props {
   taskId: string
@@ -339,7 +339,10 @@ function SheetBody({ task, tasks, tree, stats, today, actions, onOpen, onClose }
                 </FootBtn>
               )}
               <FootBtn label="포기" danger onClick={() => run(() => actions.dropTask(task))}>
-                <IconX className="h-5 w-5" />
+                <IconFlag className="h-5 w-5" />
+              </FootBtn>
+              <FootBtn label="삭제" danger onClick={() => run(() => actions.deleteTask(task))}>
+                <IconX className="h-5 w-5 text-danger" />
               </FootBtn>
             </>
           )}

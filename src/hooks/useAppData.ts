@@ -6,6 +6,7 @@ import { periodKeyOf, periodPatch, taskPeriod } from '../lib/tree'
 import {
   OfflineError,
   apiCheckIn,
+  apiDeleteTask,
   apiInsertTask,
   apiLogEvent,
   apiSaveDayStart,
@@ -16,6 +17,7 @@ import {
   type TaskPatch,
 } from '../lib/actions'
 import { endSort } from '../lib/sort'
+import { useAutoUpdate } from '../lib/update'
 import type { Scale, Task, TaskEvent } from '../lib/types'
 
 export interface NewNode {
@@ -29,6 +31,9 @@ export interface NewNode {
 
 /** 탭을 오갈 때 전체 다시 불러오기의 최소 간격 */
 const RELOAD_GAP_MS = 15_000
+
+/** 삭제한 뒤 이 시간이 지나면 다른 기기에서도 되돌리지 않는 것으로 보고 완전히 지운다 */
+const PURGE_MS = 60_000
 
 const OFFLINE = '인터넷 연결이 끊겼습니다. 이 화면을 열어 두면 바꾼 내용은 연결된 뒤 저장됩니다.'
 
@@ -122,6 +127,10 @@ export function useAppData(userId: string) {
       setCheckinDates((prev) => [...prev.filter((x) => mine.has(`checkin-${x}`) && !dates.includes(x)), ...dates])
       setError((e) => (e === OFFLINE ? '' : e))
       setFresh(true)
+      // 되돌릴 시간이 지났는데 앱을 닫아서 남은 삭제 항목을 마저 지운다
+      for (const t of rows)
+        if (t.deleted_at && started - Date.parse(t.deleted_at) > PURGE_MS && !mine.has(t.id))
+          apiDeleteTask(t.id).catch(() => {})
     } catch (e) {
       setError(
         e instanceof OfflineError ? OFFLINE : `불러오지 못했습니다: ${e instanceof Error ? e.message : String(e)}`,
@@ -250,6 +259,9 @@ export function useAppData(userId: string) {
     [load],
   )
 
+  const saving = useCallback(() => pending.current.size > 0, [])
+  useAutoUpdate(saving)
+
   const patchLocal = useCallback((id: string, patch: TaskPatch) => {
     setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, ...patch } : t)))
   }, [])
@@ -274,6 +286,7 @@ export function useAppData(userId: string) {
         completed_at: null,
         created_at: ts,
         updated_at: ts,
+        deleted_at: null,
       }
       setTasks((prev) => [...prev, t])
       const plain = p.scale === 'day' && !p.parent_id
@@ -389,6 +402,37 @@ export function useAppData(userId: string) {
       })
     }
 
+    /** 삭제 표시. 되돌릴 시간이 지나면 purgeTask로 완전히 지운다 */
+    const deleteTask = (task: Task) => {
+      const patch: TaskPatch = { status: 'dropped', deleted_at: new Date().toISOString() }
+      patchLocal(task.id, patch)
+      enqueue(task.id, () => apiUpdateTask(task.id, patch))
+    }
+
+    const undoDelete = (task: Task) => {
+      const patch: TaskPatch = { status: task.status, deleted_at: null }
+      patchLocal(task.id, patch)
+      enqueue(task.id, () => apiUpdateTask(task.id, patch))
+    }
+
+    const purgeTask = (id: string) => {
+      setTasks((prev) =>
+        prev.flatMap((t) => {
+          if (t.id === id) return []
+          if (t.parent_id !== id && t.after_id !== id) return [t]
+          return [
+            {
+              ...t,
+              parent_id: t.parent_id === id ? null : t.parent_id,
+              after_id: t.after_id === id ? null : t.after_id,
+            },
+          ]
+        }),
+      )
+      setEvents((prev) => prev.filter((e) => e.task_id !== id))
+      enqueue(id, () => apiDeleteTask(id))
+    }
+
     /** 방금 포기한 항목을 원래 상태(날짜 포함) 그대로 되돌림 */
     const undoDrop = (task: Task) => {
       patchLocal(task.id, { status: task.status })
@@ -432,6 +476,9 @@ export function useAppData(userId: string) {
       dropTask,
       restoreTask,
       undoDrop,
+      deleteTask,
+      undoDelete,
+      purgeTask,
       patchTask,
       checkIn,
       saveDayStart,

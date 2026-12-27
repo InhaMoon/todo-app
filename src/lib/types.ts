@@ -20,6 +20,8 @@ export interface Task {
   completed_at: string | null
   created_at: string
   updated_at: string
+  /** 삭제한 시각. 잠시 되돌릴 수 있게 두었다가 완전히 지운다 */
+  deleted_at: string | null
 }
 
 export interface TaskEvent {

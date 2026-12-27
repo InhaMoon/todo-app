@@ -39,6 +39,11 @@ export const IconX = (p: P) => (
     <path d="M6 6l12 12M18 6L6 18" />
   </Svg>
 )
+export const IconFlag = (p: P) => (
+  <Svg {...p}>
+    <path d="M6 21V4M6 4.5c4-2.5 8 2.5 12.5 0v9c-4.5 2.5-8.5-2.5-12.5 0" />
+  </Svg>
+)
 export const IconChevronLeft = (p: P) => (
   <Svg {...p}>
     <path d="M15 6l-6 6 6 6" />

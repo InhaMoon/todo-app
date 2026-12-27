@@ -1,10 +1,24 @@
 import { useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import type { Actions } from '../hooks/useAppData'
+import { useDialog } from '../hooks/useDialog'
 import { monthDay, weekdayKo } from '../lib/dates'
 import { endSort } from '../lib/sort'
+import type { Tree } from '../lib/tree'
 import type { Task } from '../lib/types'
 import { IconRepeat } from './Icons'
+
+/** 상위 바로 아래에 그 하위가 오게 늘어놓는다 */
+function parentFirst(list: Task[]): Task[] {
+  const here = new Set(list.map((t) => t.id))
+  const kids = new Map<string, Task[]>()
+  for (const t of list) {
+    const up = t.parent_id && here.has(t.parent_id) ? t.parent_id : ''
+    kids.set(up, [...(kids.get(up) ?? []), t])
+  }
+  const walk = (id: string): Task[] => (kids.get(id) ?? []).flatMap((t) => [t, ...walk(t.id)])
+  return walk('')
+}
 
 const REASONS = ['시간 부족', '우선순위 밀림', '하기 싫음', '기타']
 
@@ -15,6 +29,7 @@ interface Props {
   /** 아직 정리하지 않은 지난 할 일 */
   items: Task[]
   todayList: Task[]
+  tree: Tree
   today: string
   streak: number
   actions: Actions
@@ -146,8 +161,9 @@ function RepeatCard({
   )
 }
 
-export default function CleanupModal({ items, todayList, today, streak, actions }: Props) {
+export default function CleanupModal({ items, todayList, tree, today, streak, actions }: Props) {
   const [reasons, setReasons] = useState<Record<string, string>>({})
+  const box = useDialog<HTMLDivElement>()
   const [splitting, setSplitting] = useState<string | null>(null)
 
   /** 반복 할 일이 오늘 칸에도 있으면 이월하지 않고 건너뛴다 */
@@ -171,7 +187,10 @@ export default function CleanupModal({ items, todayList, today, streak, actions 
     for (const t of sorted) if (t.repeat_id) put(byRepeat, t.repeat_id, t)
     for (const t of sorted)
       if (!t.repeat_id || byRepeat.get(t.repeat_id)?.length === 1) put(byDay, t.scheduled_date as string, t)
-    return { repeats: [...byRepeat.values()].filter((l) => l.length > 1), days: [...byDay] }
+    return {
+      repeats: [...byRepeat.values()].filter((l) => l.length > 1),
+      days: [...byDay].map(([d, l]) => [d, parentFirst(l)] as const),
+    }
   }, [items])
   const dates = new Set(items.map((t) => t.scheduled_date)).size
 
@@ -184,7 +203,13 @@ export default function CleanupModal({ items, todayList, today, streak, actions 
 
   return (
     <div className="fixed inset-0 z-10 flex items-center justify-center bg-black/40 p-4">
-      <div className="max-h-[90dvh] w-full max-w-xl space-y-4 overflow-y-auto rounded-2xl bg-card p-5 shadow-xl">
+      <div
+        ref={box}
+        tabIndex={-1}
+        role="dialog"
+        aria-label="지난 할 일 정리"
+        className="outline-none max-h-[90dvh] w-full max-w-xl space-y-4 overflow-y-auto rounded-2xl bg-card p-5 shadow-xl"
+      >
         <div>
           <h2 className="text-xl font-bold">지난 할 일 정리</h2>
           <p className="text-sm text-sub">
@@ -192,6 +217,23 @@ export default function CleanupModal({ items, todayList, today, streak, actions 
             {streak > 0 ? `🔥 ${streak}일 연속 중. ` : ''}정리한 뒤 Top 3를 고르고 하나를 완료하면 출석입니다.
           </p>
         </div>
+        {items.length > 1 && (
+          <div className="grid grid-cols-2 gap-2 text-sm">
+            <button onClick={() => items.forEach(send)} className={`${plain} py-2`}>
+              모두 오늘로 이월
+            </button>
+            <button
+              onClick={() => {
+                for (const t of items)
+                  if (t.repeat_id) actions.dropTask(t)
+                  else actions.moveTask(t, null)
+              }}
+              className={`${plain} py-2`}
+            >
+              모두 대기로
+            </button>
+          </div>
+        )}
         {repeats.length > 0 && (
           <ul className="space-y-3">
             {repeats.map((l) => (
@@ -217,6 +259,9 @@ export default function CleanupModal({ items, todayList, today, streak, actions 
             <ul className="space-y-3">
               {list.map((t) => (
                 <li key={t.id} className="space-y-2 rounded-xl border border-line bg-paper p-3">
+                  {t.parent_id && tree.byId.has(t.parent_id) && (
+                    <p className="truncate text-xs text-sub">{tree.byId.get(t.parent_id)?.title} 의 하위</p>
+                  )}
                   <p className="text-sm">
                     {t.title}
                     {t.repeat_id && <IconRepeat className="ml-1.5 inline h-3.5 w-3.5 align-[-2px] text-sub" />}
@@ -290,21 +335,6 @@ export default function CleanupModal({ items, todayList, today, streak, actions 
             </ul>
           </section>
         ))}
-        <div className="grid grid-cols-2 gap-2 border-t border-line pt-3 text-sm">
-          <button onClick={() => items.forEach(send)} className={`${plain} py-2`}>
-            나머지 모두 오늘로 이월
-          </button>
-          <button
-            onClick={() => {
-              for (const t of items)
-                if (t.repeat_id) actions.dropTask(t)
-                else actions.moveTask(t, null)
-            }}
-            className={`${plain} py-2`}
-          >
-            나머지 모두 대기로
-          </button>
-        </div>
         <button onClick={() => void supabase.auth.signOut()} className="text-xs text-sub hover:text-ink">
           로그아웃
         </button>

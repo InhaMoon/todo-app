@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { useDialog } from '../hooks/useDialog'
+import { APK_URL, APK_VERSION } from '../lib/apk'
 import { sendReset } from '../lib/password'
 import { setSound, soundOn } from '../lib/sound'
 import { supabase } from '../lib/supabase'
@@ -14,14 +16,19 @@ interface Props {
 }
 
 export default function Settings({ email, dayStartHour, onDayStart, onGuide, onClose }: Props) {
+  const box = useDialog<HTMLDivElement>()
   const [sound, setSoundState] = useState(soundOn)
   const [theme, setTheme] = useState(loadTheme)
   const [mail, setMail] = useState<'idle' | 'busy' | 'sent' | { error: string }>('idle')
   return (
     <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/40 p-4" onClick={onClose}>
       <div
+        ref={box}
+        tabIndex={-1}
+        role="dialog"
+        aria-label="설정"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm space-y-4 rounded-2xl bg-card p-5 text-sm shadow-xl"
+        className="outline-none w-full max-w-sm space-y-4 rounded-2xl bg-card p-5 text-sm shadow-xl"
       >
         <div className="flex items-center justify-between">
           <h2 className="text-base font-bold">설정</h2>
@@ -90,6 +97,15 @@ export default function Settings({ email, dayStartHour, onDayStart, onGuide, onC
           사용법
           <IconChevronRight />
         </button>
+        <a
+          href={APK_URL}
+          className="flex w-full items-center justify-between rounded-xl border border-line px-3 py-2.5 hover:bg-paper"
+        >
+          <span>
+            안드로이드 위젯 앱 받기 <span className="text-xs text-sub">{APK_VERSION}</span>
+          </span>
+          <IconChevronRight />
+        </a>
         <div className="space-y-1.5">
           <button
             disabled={mail === 'busy' || mail === 'sent'}

@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentPropsWithoutRef } from 'react'
 import { celebrate, celebrateTask, justTouched } from '../lib/celebrate'
 import { addDays, computeStreak, weekStart, weekdayKo } from '../lib/dates'
 import { useAppData, type Actions, type NewNode } from '../hooks/useAppData'
+import { useDialog } from '../hooks/useDialog'
 import { useTabDrag } from '../hooks/useTabDrag'
 import { SCALE_LABEL, buildTree, computeStats, descendants } from '../lib/tree'
 import { STAR_MAX, isStar, kidsOnDay, pickStars } from '../lib/star'
@@ -21,6 +22,12 @@ import AttendCard from './AttendCard'
 import { IconX } from './Icons'
 import StatsView from './StatsView'
 import StreakCard from './StreakCard'
+
+/** 포커스를 가두는 창 */
+function DialogBox({ className, ...rest }: ComponentPropsWithoutRef<'div'>) {
+  const box = useDialog<HTMLDivElement>()
+  return <div ref={box} tabIndex={-1} role="dialog" className={`outline-none ${className ?? ''}`} {...rest} />
+}
 
 const TABS = ['planner', 'plan', 'backlog'] as const
 type Tab = (typeof TABS)[number]
@@ -256,6 +263,8 @@ export default function Main({ userId, email }: { userId: string; email: string 
     setStartDate(null)
     setTab(k)
   }, [])
+  const openPlan = useCallback(() => openTab('plan'), [openTab])
+  const openGuide = useCallback(() => setShowGuide(true), [])
   const { from, over, target } = useTabDrag(tab, openTab)
 
   const backlog = useMemo(
@@ -307,6 +316,8 @@ export default function Main({ userId, email }: { userId: string; email: string 
         start={startDate ?? d.today}
         actions={actions}
         onOpen={openNode}
+        onPlan={openPlan}
+        onGuide={openGuide}
       />
     ) : k === 'plan' ? (
       <PlanView
@@ -419,14 +430,13 @@ export default function Main({ userId, email }: { userId: string; email: string 
         )}
         {showStats && (
           <div
-            className="fixed inset-0 z-30 flex items-center justify-center bg-black/40 md:p-4"
+            className="fixed inset-0 z-30 flex items-center justify-center bg-black/40 min-[560px]:p-4"
             onClick={() => setShowStats(false)}
           >
-            <div
-              role="dialog"
+            <DialogBox
               aria-label="통계"
               onClick={(e) => e.stopPropagation()}
-              className="flex h-dvh w-full max-w-2xl flex-col bg-paper shadow-xl md:h-[90dvh] md:rounded-2xl"
+              className="flex h-dvh w-full max-w-2xl flex-col bg-paper shadow-xl min-[560px]:h-[90dvh] min-[560px]:rounded-2xl"
             >
               <div className="flex items-center justify-between border-b border-line px-4 py-2">
                 <h2 className="text-base font-bold">통계</h2>
@@ -453,7 +463,7 @@ export default function Main({ userId, email }: { userId: string; email: string 
                   }}
                 />
               </StatsView>
-            </div>
+            </DialogBox>
           </div>
         )}
         {showGuide && <Guide onClose={() => setShowGuide(false)} />}
@@ -509,8 +519,7 @@ export default function Main({ userId, email }: { userId: string; email: string 
             className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-4"
             onClick={() => setAsk(null)}
           >
-            <div
-              role="dialog"
+            <DialogBox
               aria-label={`하위 계획 ${verb} 확인`}
               onClick={(e) => e.stopPropagation()}
               className="w-full max-w-sm space-y-3 rounded-2xl bg-card p-5 shadow-xl"
@@ -536,7 +545,7 @@ export default function Main({ userId, email }: { userId: string; email: string 
                   취소
                 </button>
               </div>
-            </div>
+            </DialogBox>
           </div>
         )}
 
@@ -545,6 +554,7 @@ export default function Main({ userId, email }: { userId: string; email: string 
             key={d.today}
             items={overdue}
             todayList={todayList}
+            tree={tree}
             today={d.today}
             streak={streak.streak}
             actions={actions}

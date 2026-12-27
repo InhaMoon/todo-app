@@ -36,12 +36,15 @@ export function StarBox({
   picked,
   done,
   all,
+  last,
   children,
 }: {
   picked: number
   done: number
   /** 더 고를 할 일이 없음 */
   all: boolean
+  /** 할 일은 다 끝냈고 별만 남음 */
+  last?: boolean
   children: React.ReactNode
 }) {
   const left = STAR_MAX - picked
@@ -51,13 +54,15 @@ export function StarBox({
         <IconStar className="h-4 w-4 shrink-0 text-accent" />
         <h3 className="shrink-0 text-sm font-bold">Top 3</h3>
         <span className="min-w-0 flex-1 truncate text-xs text-sub">
-          {picked === 0
-            ? '별을 눌러 3개 고르기'
-            : done === STAR_MAX || (all && done === picked)
-              ? '완료!'
-              : left > 0 && !all
-                ? `${left}개 더 고를 수 있음`
-                : `${done}/${picked}`}
+          {last && !all
+            ? '별을 눌러야 출석입니다'
+            : picked === 0
+              ? '별을 눌러 3개 고르기'
+              : done === STAR_MAX || (all && done === picked)
+                ? '완료!'
+                : left > 0 && !all
+                  ? `${left}개 더 고를 수 있음`
+                  : `${done}/${picked}`}
         </span>
         <Tiles picked={picked} done={done} />
       </div>

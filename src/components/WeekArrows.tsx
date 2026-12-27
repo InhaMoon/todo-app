@@ -55,7 +55,10 @@ export default function WeekArrows({ boxRef }: { boxRef: RefObject<HTMLDivElemen
   })
 
   return (
-    <svg aria-hidden className="pointer-events-none absolute left-0 top-0 z-10 h-full w-px overflow-visible">
+    <svg
+      aria-hidden
+      className="pointer-events-none absolute left-0 top-0 z-10 h-full w-px overflow-visible max-[339px]:hidden"
+    >
       <defs>
         {Array.from({ length: TONE_COUNT }, (_, i) => (
           <marker

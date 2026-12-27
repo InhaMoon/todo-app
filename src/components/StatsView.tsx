@@ -148,7 +148,7 @@ export default function StatsView({
           />
         </div>
         <p className="mt-1.5 text-sm">
-          {next.to.toLocaleString()}개까지 {(next.to - all.done).toLocaleString()}개
+          {next.to.toLocaleString()}개까지 {(next.to - all.done).toLocaleString()}개 남음
         </p>
       </div>
       {failed && <p className="px-1 text-xs text-sub">오래된 기록을 불러오지 못해 최근 기록만 셌습니다.</p>}

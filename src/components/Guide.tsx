@@ -1,7 +1,18 @@
 import { useEffect, useState } from 'react'
+import { useDialog } from '../hooks/useDialog'
 import { leans } from '../lib/domino'
-import { APK_URL, APK_VERSION } from '../lib/apk'
-import { IconArrowRight, IconCheck, IconFlame, IconPlus, IconRepeat, IconShield, IconStar, IconX } from './Icons'
+import {
+  IconArrowRight,
+  IconCheck,
+  IconFlag,
+  IconFlame,
+  IconPlus,
+  IconRepeat,
+  IconShield,
+  IconStar,
+  IconTrash,
+  IconX,
+} from './Icons'
 import { Mino } from './Celebration'
 import { Mv, Stage, type Frames } from './Motion'
 
@@ -397,7 +408,7 @@ const Detail = () => (
       k={[
         [0, { x: 40, y: 140 }],
         [28, {}],
-        [36, { y: 42 }],
+        [36, { y: 34 }],
       ]}
       className="z-10 h-[100px] w-[200px] rounded-t-xl border border-line bg-card p-2.5 text-[10px] shadow-lg"
     >
@@ -410,14 +421,21 @@ const Detail = () => (
         ))}
       </span>
       <span className="mt-1.5 flex justify-end gap-1">
-        {[
-          <IconStar key="s" className="h-3 w-3" hollow />,
-          <IconPlus key="p" className="h-3 w-3" />,
-          <IconArrowRight key="a" className="h-3 w-3" />,
-          <IconX key="x" className="h-3 w-3 text-danger" />,
-        ].map((icon, i) => (
-          <span key={i} className="flex h-6 w-6 items-center justify-center rounded-md bg-paper">
+        {(
+          [
+            ['Top 3', <IconStar className="h-3 w-3" hollow />],
+            ['하위', <IconPlus className="h-3 w-3" />],
+            ['내일로', <IconArrowRight className="h-3 w-3" />],
+            ['포기', <IconFlag className="h-3 w-3" />],
+            ['삭제', <IconTrash className="h-3 w-3" />],
+          ] as const
+        ).map(([name, icon]) => (
+          <span
+            key={name}
+            className="flex h-8 flex-1 flex-col items-center justify-center rounded-md bg-paper text-[8px]"
+          >
             {icon}
+            {name}
           </span>
         ))}
       </span>
@@ -427,11 +445,11 @@ const Detail = () => (
         [0, { x: 220, y: 100 }],
         [18, { x: 100, y: 25 }],
         [30, {}],
-        [44, { x: 80, y: 84 }],
+        [44, { x: 80, y: 80 }],
         [56, {}],
-        [62, { x: 140, y: 84 }],
+        [62, { x: 140, y: 80 }],
         [74, {}],
-        [80, { x: 200, y: 84 }],
+        [80, { x: 200, y: 80 }],
       ]}
       press={[[22, 27]]}
     />
@@ -447,7 +465,7 @@ const Trace = () => (
         [36, {}],
         [40, { o: 1 }],
       ]}
-      className="flex h-6 w-[112px] items-center rounded-lg border border-dashed border-warn/60 px-2 text-[11px] text-sub line-through"
+      className="flex h-6 w-[112px] items-center rounded-lg border border-dashed border-warn/60 px-2 text-[11px] text-sub"
     >
       보고서
     </Mv>
@@ -1004,7 +1022,7 @@ const PAGES: { name: string; items: Item[] }[] = [
   {
     name: '옮기기',
     items: [
-      ['날짜와 순서', '꾹 눌러 끌어다 놓습니다. 화면 끝에 대면 다음 날로 넘어갑니다.', Move],
+      ['날짜와 순서', '끌어다 놓습니다. 휴대폰은 꾹 누른 뒤 끕니다. 위의 날짜 줄에 놓아도 그날로 갑니다.', Move],
       ['다른 탭으로', '끌면서 위의 탭에 대면 그 탭이 열립니다. 원하는 자리에 놓습니다.', Hold],
       ['날짜 넘기기', '옆으로 밉니다. "오늘"을 누르면 돌아옵니다.', Swipe],
     ],
@@ -1038,13 +1056,14 @@ const PAGES: { name: string; items: Item[] }[] = [
     items: [
       ['통계와 보호권', '위의 연속 출석을 누르면 열립니다.', Stat],
       ['설정', '테마, 효과음, 하루 시작 시각, 비밀번호를 바꿉니다.', Conf],
-      ['안드로이드 위젯', '홈 화면에서 바로 완료합니다. 출석 전에는 알림이 옵니다.', Phone],
+      ['안드로이드 위젯', '홈 화면에서 바로 완료합니다. 설정에서 앱을 받습니다.', Phone],
     ],
   },
 ]
 
 /** 움직이는 사용법 */
 export default function Guide({ onClose }: { onClose: () => void }) {
+  const box = useDialog<HTMLDivElement>()
   const [at, setAt] = useState(0)
   const go = (n: number) => setAt((v) => Math.min(PAGES.length - 1, Math.max(0, v + n)))
   useEffect(() => {
@@ -1058,12 +1077,14 @@ export default function Guide({ onClose }: { onClose: () => void }) {
   const last = at === PAGES.length - 1
 
   return (
-    <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/40 md:p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/40 min-[560px]:p-4" onClick={onClose}>
       <div
+        ref={box}
+        tabIndex={-1}
         role="dialog"
         aria-label="사용법"
         onClick={(e) => e.stopPropagation()}
-        className="flex h-dvh w-full max-w-5xl flex-col bg-card shadow-xl md:h-auto md:max-h-[90dvh] md:rounded-2xl"
+        className="flex h-dvh w-full max-w-xl flex-col bg-card shadow-xl outline-none min-[560px]:h-[min(42rem,90dvh)] min-[560px]:rounded-2xl"
       >
         <div className="flex items-center gap-1 border-b border-line px-3 py-2">
           <h2 className="mr-1 shrink-0 text-base font-bold">사용법</h2>
@@ -1092,23 +1113,19 @@ export default function Guide({ onClose }: { onClose: () => void }) {
             <IconX className="h-5 w-5" />
           </button>
         </div>
-        <ul
-          key={at}
-          className="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto p-3 md:p-4 lg:min-h-[16rem] lg:grid-cols-3"
-        >
+        <ul key={at} className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
           {PAGES[at].items.map(([title, text, Scene]) => (
-            <li key={title} className="rounded-2xl border border-line p-2">
+            <li
+              key={title}
+              className="gap-3 rounded-2xl border border-line p-2 min-[560px]:flex min-[560px]:items-center"
+            >
               <Stage label={`${title} 움직이는 그림`}>
                 <Scene />
               </Stage>
-              <p className="px-1 pt-2 text-sm">
-                <b>{title}</b> <span className="text-sub">{text}</span>
+              <p className="px-1 pt-2 text-sm min-[560px]:pt-0">
+                <b className="min-[560px]:mb-1 min-[560px]:block min-[560px]:text-base">{title}</b>{' '}
+                <span className="text-sub">{text}</span>
               </p>
-              {Scene === Phone && (
-                <a href={APK_URL} className="mt-1 block px-1 text-sm font-semibold text-accent underline">
-                  위젯 앱 받기 ({APK_VERSION})
-                </a>
-              )}
             </li>
           ))}
         </ul>

@@ -61,11 +61,13 @@ export default function Celebration() {
   useEffect(() => onCard(setCard), [])
   if (!card) return null
   return (
-    <div className="pointer-events-none fixed inset-x-0 top-[22dvh] z-[45] flex justify-center p-4" role="status">
+    <div className="pointer-events-none fixed inset-0 z-[45] flex items-center justify-center p-4" role="status">
       <button
         key={card.kind}
         onClick={nextCard}
-        className="pop-in pointer-events-auto flex w-full max-w-xs flex-col items-center gap-2 rounded-3xl border-2 border-accent/40 bg-card px-6 py-5 text-center shadow-2xl"
+        className={`pop-in pointer-events-auto flex w-full flex-col items-center gap-2 rounded-3xl bg-card px-6 text-center shadow-2xl ${
+          card.kind === 'finale' ? 'max-w-sm border-4 border-accent py-7' : 'max-w-xs border-2 border-accent/40 py-5'
+        }`}
       >
         {card.kind === 'attend' ? (
           <>
@@ -93,9 +95,9 @@ export default function Celebration() {
           </>
         ) : (
           <>
-            <Mino className="hop h-24" />
-            <span className="text-xl font-extrabold">{card.title}</span>
-            <span className="text-sm text-sub">{pick(LINES[card.what], card.count)}</span>
+            <Mino className="hop h-32 [@media(max-height:480px)]:h-16" />
+            <span className="text-3xl font-extrabold text-accent">{card.title}</span>
+            <span className="text-base text-sub">{pick(LINES[card.what], card.count)}</span>
           </>
         )}
       </button>

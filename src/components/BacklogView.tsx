@@ -43,8 +43,8 @@ export default function BacklogView({ tasks, repeats, tree, today, actions, onOp
       <div>
         <h2 className="text-lg font-semibold">대기</h2>
         <p className="text-sm text-sub">
-          날짜를 정하지 않은 할 일이 쉬어 가는 곳입니다. 꾹 눌러 끌면서 위의 일일계획이나 장기계획 탭에 대면, 그 탭이
-          열려 원하는 자리에 놓을 수 있습니다.
+          날짜를 정하지 않은 할 일이 쉬어 가는 곳입니다. 끌어서(휴대폰은 꾹 눌러서) 위의 탭에 대면 그 탭이 열려 원하는
+          자리에 놓을 수 있습니다.
         </p>
       </div>
       <form onSubmit={submit}>
@@ -83,6 +83,12 @@ export default function BacklogView({ tasks, repeats, tree, today, actions, onOp
                       <button onClick={() => onOpen(row.task)} className="min-w-0 flex-1 text-left">
                         <span className={`block text-sm ${row.blocked ? 'text-sub' : ''}`}>{row.task.title}</span>
                         {row.before && <BeforeLabel task={row.before} today={today} />}
+                      </button>
+                      <button
+                        onClick={() => actions.moveTask(row.task, today)}
+                        className="h-9 shrink-0 rounded-lg bg-accent/10 px-2.5 text-xs font-semibold text-accent hover:bg-accent/20"
+                      >
+                        오늘로
                       </button>
                       <button
                         onClick={() => setAdding(row.id)}

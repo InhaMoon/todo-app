@@ -27,11 +27,35 @@ interface Props {
   actions: Actions
   onOpen: (t: Task) => void
   onJump: (date: string) => void
+  onGuide: () => void
   /** 할 일별 이월 화살표 색 번호 */
   tones: Map<string, number>
 }
 
-function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, tones }: Props) {
+const STEPS = ['위 칸에 할 일을 적고 Enter', '별을 눌러 Top 3 고르기', '하나를 완료하면 오늘 출석']
+
+/** 처음 쓰는 사람에게 보이는 안내 */
+function FirstSteps({ onGuide }: { onGuide: () => void }) {
+  return (
+    <div className="space-y-3 rounded-2xl border border-line bg-card p-4">
+      <ol className="space-y-2.5">
+        {STEPS.map((t, i) => (
+          <li key={t} className="flex items-center gap-2.5 text-sm">
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent text-xs font-bold text-on-accent">
+              {i + 1}
+            </span>
+            {t}
+          </li>
+        ))}
+      </ol>
+      <button onClick={onGuide} className="w-full rounded-lg border border-line py-2.5 text-sm hover:bg-paper">
+        사용법 보기
+      </button>
+    </div>
+  )
+}
+
+function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, onGuide, tones }: Props) {
   const [title, setTitleState] = useState(() => loadDraft(date))
   const setTitle = (v: string) => {
     setTitleState(v)
@@ -79,8 +103,10 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
   const total = todo.length + done.length
   const pct = total ? Math.round((done.length / total) * 100) : 0
   const d = parseDate(date)
+  /** 아직 아무것도 적지 않은 사람 */
+  const first = isToday && tree.byId.size === 0
   const rest = col.blocks.flatMap((b) => b.rows.filter((x) => !x.ghost))
-  const showBox = picks.length > 0 || (isToday && todo.length > 0)
+  const showBox = picks.length > 0 || (isToday && total > 0 && (todo.length > 0 || !stars.decided))
 
   /** Top 3 위에 놓으면 놓은 자리에서 고른 것이 된다. 이미 고른 것은 그 안에서 순서를 바꾼다 */
   const starDrop = {
@@ -153,7 +179,7 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
       onDragEnd={() => setDrag(null)}
       className={`flex cursor-grab items-center gap-2 active:cursor-grabbing ${row.depth % 2 ? '' : 'bg-warn/5'}`}
     >
-      <span className="min-w-0 flex-1 truncate text-sm text-sub line-through decoration-warn/60">{row.task.title}</span>
+      <span className="min-w-0 flex-1 truncate text-sm text-sub">{row.task.title}</span>
       <button
         onClick={() => onJump(g.to)}
         aria-label="이동한 날짜로 가기"
@@ -189,7 +215,7 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
           </div>
           <span
             className={`shrink-0 rounded-full px-3 py-1.5 text-sm font-bold ${
-              isToday ? 'bg-accent text-on-accent' : 'border border-line bg-card text-ink'
+              isToday ? 'bg-accent/10 text-accent' : 'border border-line bg-card text-ink'
             }`}
           >
             {relativeShort(date, today)}
@@ -222,7 +248,12 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
       <SyncScroll contentRef={content}>
         {showBox && (
           <div {...starDrop} className={overStar ? 'rounded-2xl outline-2 outline-accent' : ''}>
-            <StarBox picked={Math.min(STAR_MAX, picks.length)} all={stars.decided} done={starsDone(picks)}>
+            <StarBox
+              picked={Math.min(STAR_MAX, picks.length)}
+              all={stars.decided}
+              last={isToday && todo.length === 0}
+              done={starsDone(picks)}
+            >
               {top.blocks.length > 0 && (
                 <div ref={topBody} className="relative">
                   <DropMark drop={topMark} />
@@ -257,7 +288,7 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
             <IconChevronDown className={`h-4 w-4 transition-transform ${folded ? '-rotate-90' : ''}`} />
             <span className="font-semibold">나머지</span>
             <span className="text-xs">
-              {rest.filter((x) => x.task.status === 'done').length}/{rest.length}
+              {rest.length}개 · {rest.filter((x) => x.task.status === 'done').length}개 완료
             </span>
           </button>
         )}
@@ -290,7 +321,8 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
             </ul>
           )}
         </div>
-        {total === 0 && ghosts.length === 0 && dropped.length === 0 && (
+        {first && <FirstSteps onGuide={onGuide} />}
+        {!first && total === 0 && ghosts.length === 0 && dropped.length === 0 && (
           <p className="px-1 pt-6 text-center text-xs text-sub">
             {isPast ? '기록 없음' : `${monthDay(date)}에 할 일을 추가하거나 다른 날에서 끌어다 놓으세요`}
           </p>

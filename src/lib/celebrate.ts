@@ -197,16 +197,16 @@ window.addEventListener('keydown', () => (touchedAt = performance.now()), { capt
 export const justTouched = () => performance.now() - touchedAt < 5000
 
 /** 할 일 하나의 효과 길이 (초) */
-const TASK_S = 1.55
+const TASK_S = 1.4
 /** 할 일 하나의 효과가 끝나는 시각. 큰 축하는 그 뒤에 시작한다 */
 let taskEnd = 0
 
-/** 할 일 하나를 완료했을 때: 화면을 가득 채운 큰 도미노가 넘어진다. n = 오늘 몇 번째 */
+/** 할 일 하나를 완료했을 때: 화면 가운데에서 도미노가 넘어진다. Top 3 완수보다 작게 보여 준다. n = 오늘 몇 번째 */
 export function celebrateTask(n: number, label: string) {
-  const w = Math.min(90, innerHeight / 9, Math.max(34, innerWidth / 13))
+  const w = Math.min(40, innerHeight / 12, Math.max(20, innerWidth / 26))
   const h = w * 3.3
   const gap = w * 0.75
-  const count = Math.max(4, Math.floor((innerWidth - h - w) / (w + gap)))
+  const count = 7
   const step = 0.5 / count
   playTopple(hits(count, step), Math.max(0, n - 1))
   navigator.vibrate?.(12)
@@ -228,12 +228,16 @@ export function celebrateTask(n: number, label: string) {
   const row = chain(count, x, y, w, h, gap, step)
   show(TASK_S, (g, t) => row(g, t, TASK_S))
   const hit = 0.16 + step * count + 0.07
-  for (const fx of [0.25, 0.75])
-    show(TASK_S - hit, drawBits(burst(innerWidth * fx, y - h * 0.5, 26, 480, 260), TASK_S - hit, 700), hit)
+  for (const dx of [-0.3, 0.3])
+    show(
+      TASK_S - hit,
+      drawBits(burst(innerWidth / 2 + dx * count * (w + gap), y - h * 0.5, 16, 320, 200), TASK_S - hit, 700),
+      hit,
+    )
   if (!label) return
   const ink = color('accent')
   const halo = color('card')
-  const size = Math.min(88, Math.max(44, innerWidth / 9))
+  const size = Math.min(56, Math.max(34, innerWidth / 14))
   const len = TASK_S - 0.2
   show(
     len,
@@ -256,30 +260,45 @@ export function celebrateTask(n: number, label: string) {
   )
 }
 
-/** 화면을 가로지르는 도미노와 꽃가루 */
+/** 가장 큰 축하: 아래 줄이 화면을 가로질러 넘어지고, 이어서 위 줄이 되돌아오며 넘어진 뒤 꽃가루가 연달아 터진다 */
 function finale() {
-  const w = Math.max(18, Math.min(38, innerWidth / 34))
+  const w = Math.min(64, innerHeight / 14, Math.max(30, innerWidth / 20))
   const h = w * 3.3
-  const gap = w
-  const n = Math.floor((innerWidth - h) / (w + gap))
-  const step = Math.min(0.055, 1.25 / n)
-  playFinale(hits(n, step))
-  navigator.vibrate?.([10, 40, 10, 40, 30])
+  const gap = w * 0.85
+  const n = Math.max(4, Math.floor((innerWidth - h) / (w + gap)))
+  const step = Math.min(0.09, 0.75 / n)
+  const turn = n * step + 0.1
+  playFinale([...hits(n, step), ...hits(n, step).map((t) => t + turn)])
+  navigator.vibrate?.([10, 40, 10, 40, 10, 40, 60])
   if (still()) return
-  const len = n * step + 2.2
-  const y = innerHeight - Math.max(76, innerHeight * 0.12)
-  const row = chain(n, (innerWidth - n * (w + gap) - h * 0.6) / 2, y, w, h, gap, step)
-  show(len, (g, t) => row(g, t, len))
-  const end = 0.16 + n * step + 0.12
-  for (const [fx, d] of [
-    [0.5, 0],
-    [0.2, 0.12],
-    [0.8, 0.12],
+  const len = FINALE_MS / 1000 - 0.1
+  const x = (innerWidth - n * (w + gap) - h * 0.75) / 2
+  const low = chain(n, x, innerHeight - Math.max(20, innerHeight * 0.05), w, h, gap, step)
+  const high = chain(n, x, h + Math.max(12, innerHeight * 0.03), w, h, gap, step)
+  show(len, (g, t) => low(g, t, len))
+  show(
+    len - turn,
+    (g, t) => {
+      g.translate(innerWidth, 0)
+      g.scale(-1, 1)
+      high(g, t, len - turn)
+    },
+    turn,
+  )
+  const end = 2 * turn + 0.1
+  for (const [fx, fy, d] of [
+    [0.5, 0.45, 0],
+    [0.15, 0.6, 0.15],
+    [0.85, 0.6, 0.15],
+    [0.3, 0.3, 0.55],
+    [0.7, 0.3, 0.7],
+    [0.5, 0.5, 1.1],
   ])
-    show(2.4, drawBits(burst(innerWidth * fx, innerHeight * 0.42, 60, 620, 330), 2.4, 640), end + d)
+    show(2.2, drawBits(burst(innerWidth * fx, innerHeight * fy, 55, 680, 340), 2.2, 640), end + d)
 }
 
 const CARD_MS = 3400
+const FINALE_MS = 5000
 let queue: Card[] = []
 let timer = 0
 let shown: Card | null = null
@@ -298,17 +317,19 @@ export function onCard(fn: (c: Card | null) => void) {
 /** 지금 카드를 닫고 다음 카드를 보여 준다 */
 export function nextCard() {
   clearTimeout(timer)
+  effects = []
   shown = queue.shift() ?? null
   shownAt = performance.now()
   listen(shown)
   backdrop?.remove()
-  backdrop = shown && !still() ? veil(CARD_MS / 1000) : null
+  const ms = shown?.kind === 'finale' ? FINALE_MS : CARD_MS
+  backdrop = shown && !still() ? veil(ms / 1000) : null
   if (!shown) return
   if (shown.kind === 'attend') {
     playAttend()
     if (!still()) show(1.6, drawBits(burst(innerWidth / 2, innerHeight * 0.4, 46, 430, 240), 1.6, 620), 0.45)
   } else finale()
-  timer = window.setTimeout(nextCard, CARD_MS)
+  timer = window.setTimeout(nextCard, ms)
 }
 
 function wait() {

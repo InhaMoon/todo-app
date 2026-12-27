@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Actions } from '../hooks/useAppData'
-import { addDays, dateRange, relativeShort, weekdayKo } from '../lib/dates'
+import { addDays, dateRange, weekdayKo } from '../lib/dates'
 import { movePath, type Ghost } from '../lib/column'
 import { TONE_COUNT } from '../lib/tones'
 import type { Stat, Tree } from '../lib/tree'
 import type { Task, TaskEvent } from '../lib/types'
 import DayColumn from './DayColumn'
 import { COLUMN_BOX } from '../lib/column'
-import { getDrag } from '../lib/dnd'
+import { getDrag, setDrag } from '../lib/dnd'
 import { useGlide } from '../hooks/useGlide'
 import { useDragPaging } from '../hooks/useDragPaging'
 import { useRecentDrops } from '../lib/drops'
@@ -38,31 +38,23 @@ interface Props {
   start: string
   actions: Actions
   onOpen: (t: Task) => void
-}
-
-function Ring({ pct, active }: { pct: number; active: boolean }) {
-  const R = 11
-  const C = 2 * Math.PI * R
-  return (
-    <svg viewBox="0 0 28 28" className="h-7 w-7 shrink-0 -rotate-90">
-      <circle cx="14" cy="14" r={R} fill="none" strokeWidth="3" className="stroke-line" />
-      <circle
-        cx="14"
-        cy="14"
-        r={R}
-        fill="none"
-        strokeWidth="3"
-        strokeLinecap="round"
-        className={active ? 'stroke-accent' : 'stroke-sub'}
-        strokeDasharray={C}
-        strokeDashoffset={C * (1 - pct)}
-      />
-    </svg>
-  )
+  onPlan: () => void
+  onGuide: () => void
 }
 
 /** 날짜별 칼럼을 좌우로 넘기는 플래너 */
-export default function TodayView({ tasks, events, tree, stats, today, start, actions, onOpen }: Props) {
+export default function TodayView({
+  tasks,
+  events,
+  tree,
+  stats,
+  today,
+  start,
+  actions,
+  onOpen,
+  onPlan,
+  onGuide,
+}: Props) {
   // 2주보다 먼 날짜에 할 일이 있으면 거기까지 넘길 수 있게 늘린다
   const lastDay = useMemo(() => {
     const limit = addDays(today, MAX_AHEAD)
@@ -201,33 +193,31 @@ export default function TodayView({ tasks, events, tree, stats, today, start, ac
     return { done: list.filter((t) => t.status === 'done').length, total: list.length }
   }
 
+  /** 날짜 줄에 놓으면 그날로 옮긴다 */
+  const [overChip, setOverChip] = useState<string | null>(null)
+  const chipDrop = (d: string) => ({
+    onDragOver: (e: React.DragEvent) => {
+      const g = getDrag()
+      if (!g || g.ghost || g.plan) return
+      e.preventDefault()
+      e.dataTransfer.dropEffect = 'move'
+      if (overChip !== d) setOverChip(d)
+    },
+    onDragLeave: () => setOverChip(null),
+    onDrop: (e: React.DragEvent) => {
+      e.preventDefault()
+      const t = byId.get(getDrag()?.id ?? '')
+      setOverChip(null)
+      setDragDate(null)
+      setDrag(null)
+      if (t && t.scheduled_date !== d) actions.moveTask(t, d)
+    },
+  })
+
   const focusAt = days.indexOf(focus)
-  const trio = [addDays(focus, -1), focus, addDays(focus, 1)]
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="mx-auto flex w-full gap-2 px-3 pt-2 [@media(max-height:480px)]:hidden md:max-w-xl">
-        {trio.map((d) => {
-          const s = stat(d)
-          const pct = s.total ? s.done / s.total : 0
-          return (
-            <button
-              key={d}
-              onClick={() => scrollToDate(d, true)}
-              className={`flex min-w-0 flex-1 items-center gap-2 rounded-xl border px-2 py-1.5 text-left transition-colors ${
-                d === focus ? 'border-accent bg-accent/10' : 'border-line bg-card hover:bg-paper'
-              }`}
-            >
-              <Ring pct={pct} active={d === focus} />
-              <span className="min-w-0">
-                <span className="block truncate text-xs font-semibold">{relativeShort(d, today)}</span>
-                <span className="block truncate text-[11px] text-sub">{s.total ? `${s.done}/${s.total}` : '-'}</span>
-              </span>
-            </button>
-          )
-        })}
-      </div>
-
       <div className="mx-auto flex w-full items-center gap-1 px-2 py-1.5 md:max-w-xl">
         <button
           onClick={() => scrollToDate(addDays(focus, -1), true)}
@@ -246,7 +236,10 @@ export default function TodayView({ tasks, events, tree, stats, today, start, ac
                 key={d}
                 data-chip={d}
                 onClick={() => scrollToDate(d, true)}
+                {...chipDrop(d)}
                 className={`flex w-10 shrink-0 flex-col items-center rounded-lg py-1 text-center transition-colors ${
+                  overChip === d ? 'outline-2 -outline-offset-2 outline-accent' : ''
+                } ${
                   isSun ? 'ml-1.5' : ''
                 } ${isFocus ? 'bg-accent text-on-accent' : d === today ? 'bg-accent/10 text-accent' : 'hover:bg-card'}`}
               >
@@ -287,7 +280,7 @@ export default function TodayView({ tasks, events, tree, stats, today, start, ac
 
       {/* 휴대폰을 눕히면 목록이 보일 자리가 없어지므로 요약을 숨긴다 */}
       <div className="[@media(max-height:480px)]:hidden">
-        <GoalsStrip tasks={tasks} focus={focus} stats={stats} actions={actions} onOpen={onOpen} />
+        <GoalsStrip tasks={tasks} focus={focus} stats={stats} actions={actions} onOpen={onOpen} onPlan={onPlan} />
       </div>
 
       <div
@@ -312,6 +305,7 @@ export default function TodayView({ tasks, events, tree, stats, today, start, ac
               actions={actions}
               onOpen={onOpen}
               onJump={onJump}
+              onGuide={onGuide}
               tones={tones}
             />
           )

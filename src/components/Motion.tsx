@@ -2,6 +2,8 @@ import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 
 export const STAGE_W = 280
 export const STAGE_H = 136
+/** 한 장면이 도는 시간 */
+const LOOP_MS = 3400
 
 /** 한 순간의 모습. 적지 않은 값은 앞 순간의 값을 이어받는다 */
 interface Pose {
@@ -50,7 +52,7 @@ export function Mv({
     })
     if (list[0].offset !== 0) list.unshift({ ...list[0], offset: 0 })
     if (list[list.length - 1].offset !== 1) list.push({ ...list[list.length - 1], offset: 1 })
-    const a = el.animate(list, { duration: 5200, iterations: Infinity, easing: 'linear' })
+    const a = el.animate(list, { duration: LOOP_MS, iterations: Infinity, easing: 'linear' })
     a.pause()
     return () => a.cancel()
   }, [])
@@ -70,7 +72,7 @@ export function Stage({ label, children }: { label: string; children: ReactNode 
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches
     const all = () => el.getAnimations({ subtree: true })
     // 움직임을 줄인 기기에서는 끝난 모습으로 멈춰 두고, 누르면 움직인다
-    if (still) for (const a of all()) a.currentTime = 4300
+    if (still) for (const a of all()) a.currentTime = LOOP_MS * 0.83
     const io = new IntersectionObserver(([e]) => {
       for (const a of all())
         if (!e.isIntersecting) a.pause()
@@ -90,9 +92,13 @@ export function Stage({ label, children }: { label: string; children: ReactNode 
           if (running) a.pause()
           else a.play()
       }}
-      className="block w-full overflow-hidden rounded-xl bg-paper text-left"
+      className="block w-full shrink-0 overflow-hidden rounded-xl bg-paper text-left min-[560px]:w-[280px]"
     >
-      <span aria-hidden className="relative mx-auto block select-none" style={{ width: STAGE_W, height: STAGE_H }}>
+      <span
+        aria-hidden
+        className="relative mx-auto block select-none max-[321px]:[zoom:0.84]"
+        style={{ width: STAGE_W, height: STAGE_H }}
+      >
         {children}
       </span>
     </button>

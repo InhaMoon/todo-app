@@ -77,8 +77,8 @@ export default function StreakCard({ streak: s, checkinDates, today, done, total
             strokeDashoffset={C * (1 - pct)}
           />
         </svg>
-        <span className="absolute inset-0 flex items-center justify-center text-[10px] font-semibold">
-          {total ? Math.round(pct * 100) : 0}
+        <span className="absolute inset-0 flex items-center justify-center text-[9px] font-semibold">
+          {total ? Math.round(pct * 100) : 0}%
         </span>
       </span>
     </button>

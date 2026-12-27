@@ -404,7 +404,7 @@ export default function PlanView({ tasks, tree, stats, today, actions, onOpen, o
           <PageButton label="다음 해" onClick={() => setMonth(shiftKey('year', year, 1).slice(0, 4) + month.slice(4))}>
             <IconChevronRight />
           </PageButton>
-          <div className="grid min-w-0 flex-1 grid-cols-12 md:ml-1 md:gap-1">
+          <div className="grid min-w-0 flex-1 grid-cols-12 max-[339px]:grid-cols-6 md:ml-1 md:gap-1">
             {Array.from({ length: 12 }, (_, i) => {
               const key = shiftKey('month', year, i)
               const list = tasks.filter((t) => t.scale === 'month' && t.target_month === key && t.status !== 'dropped')
@@ -466,7 +466,7 @@ export default function PlanView({ tasks, tree, stats, today, actions, onOpen, o
         {section('month', month, thisMonth, '이번 달에')}
       </div>
 
-      <div ref={board} className="relative flex items-start gap-6 md:gap-14">
+      <div ref={board} className="relative flex items-start gap-6 max-[339px]:flex-col max-[339px]:gap-3 md:gap-14">
         <div className="shrink-0 rounded-xl border border-line bg-card/60 p-1 md:rounded-2xl md:p-2">
           <div className="grid grid-cols-[repeat(7,1.0625rem)_1.375rem] text-center text-[10px] text-sub md:grid-cols-[repeat(7,2rem)_2rem] md:text-[11px]">
             {WEEKDAYS.map((w, i) => (
@@ -497,7 +497,7 @@ export default function PlanView({ tasks, tree, stats, today, actions, onOpen, o
           ))}
         </div>
 
-        <div className="flex min-w-0 flex-1 flex-col gap-2">
+        <div className="flex min-w-0 flex-1 flex-col gap-2 max-[339px]:w-full">
           {cards.map(({ w, i, list }) => (
             <div
               key={w}

@@ -1,8 +1,8 @@
 import { Fragment, useMemo, useState } from 'react'
 import type { Actions } from '../hooks/useAppData'
 import { addDays, monthStart, weekStart, yearStart } from '../lib/dates'
-import { chainTasks, linkChanges } from '../lib/chain'
-import { getDrag, setDrag } from '../lib/dnd'
+import { chainTasks, linkChanges, releaseLinks } from '../lib/chain'
+import { getDrag, pulledRight, setDrag } from '../lib/dnd'
 import { useRecentDrops } from '../lib/drops'
 import { endSort, placeSorts } from '../lib/sort'
 import {
@@ -25,7 +25,7 @@ import { IconArrowRight, IconCheck, IconChevronDown, IconPlus } from './Icons'
 
 const NO_KIDS: Task[] = []
 
-type Zone = 'before' | 'after' | 'nest' | 'link'
+type Zone = 'before' | 'after' | 'nest' | 'link' | 'release' | 'keep'
 
 interface Ctx {
   drop: { id: string; zone: Zone } | null
@@ -69,7 +69,7 @@ function NodeRow({ node, ctx, before, blocked }: { node: Task; ctx: Ctx; before?
           e.stopPropagation()
           e.dataTransfer.setData('text/plain', node.title)
           e.dataTransfer.effectAllowed = 'move'
-          setDrag({ id: node.id, date: null, ghost: false, plan: true })
+          setDrag({ id: node.id, date: null, ghost: false, plan: true, x: e.clientX })
         }}
         onDragEnd={() => setDrag(null)}
         onDragOver={(e) => ctx.over(e, node)}
@@ -78,7 +78,7 @@ function NodeRow({ node, ctx, before, blocked }: { node: Task; ctx: Ctx; before?
           blocked ? 'border-dashed border-line' : 'border-line'
         }`}
       >
-        {zone && (zone === 'nest' || zone === 'link') && <DropZones mode={zone} />}
+        {zone && zone !== 'before' && zone !== 'after' && <DropZones mode={zone} own={getDrag()?.id === node.id} />}
         {(zone === 'before' || zone === 'after') && (
           <span
             aria-hidden
@@ -259,8 +259,14 @@ export default function PlanView({ tasks, tree, stats, today, actions, onOpen }:
   const zoneOf = (e: React.DragEvent, t: Task): { id: string; zone: Zone } | null => {
     const d = getDrag()
     const me = d?.plan ? tree.byId.get(d.id) : undefined
-    if (!me || me.id === t.id || descendants(tree, me.id).has(t.id)) return null
+    if (!d || !me) return null
     const r = e.currentTarget.getBoundingClientRect()
+    if (me.id === t.id) {
+      if (!me.after_id && !tasks.some((x) => x.after_id === me.id)) return null
+      return { id: t.id, zone: pulledRight(d, e.clientX, r) ? 'release' : 'keep' }
+    }
+    if (descendants(tree, me.id).has(t.id)) return null
+    if (me.after_id === t.id && e.clientX >= r.left + r.width / 2) return { id: t.id, zone: 'release' }
     const f = (e.clientY - r.top) / r.height
     const fits = (p: Task | undefined) => !p || SCALE_RANK[p.scale] >= SCALE_RANK[me.scale]
     const up = t.parent_id ? tree.byId.get(t.parent_id) : undefined
@@ -274,7 +280,13 @@ export default function PlanView({ tasks, tree, stats, today, actions, onOpen }:
     return { id: t.id, zone }
   }
 
+  const release = (id: string) => {
+    for (const [k, after] of releaseLinks(tasks, id)) actions.patchTask(k, { after_id: after })
+  }
+
   const place = (me: Task, t: Task, zone: Zone) => {
+    if (zone === 'keep') return
+    if (zone === 'release') return release(me.id)
     const rest = (l: Task[]) => chainTasks(l).filter((x) => x.id !== me.id)
     const parent = zone === 'nest' ? t.id : t.parent_id && tree.byId.has(t.parent_id) ? t.parent_id : null
     const alone = zone === 'nest' || (!parent && me.scale !== t.scale)
@@ -375,14 +387,7 @@ export default function PlanView({ tasks, tree, stats, today, actions, onOpen }:
         if (!me) return
         e.preventDefault()
         setDrag(null)
-        for (const [id, after] of linkChanges(tasks, {
-          id: me.id,
-          mode: 'nest',
-          prev: null,
-          next: null,
-          release: true,
-        }))
-          actions.patchTask(id, { after_id: after })
+        release(me.id)
       }}
       className="min-h-0 flex-1 space-y-4 overflow-y-auto px-[max(0.75rem,calc(50%-17.25rem))] py-3"
     >

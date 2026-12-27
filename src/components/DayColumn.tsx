@@ -68,7 +68,7 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
       onDragStart={(e) => {
         e.dataTransfer.setData('text/plain', row.task.title)
         e.dataTransfer.effectAllowed = 'move'
-        setDrag({ id: row.id, date, ghost: true })
+        setDrag({ id: row.id, date, ghost: true, x: e.clientX })
       }}
       onDragEnd={() => setDrag(null)}
       className={`flex cursor-grab items-center gap-2 active:cursor-grabbing ${row.depth % 2 ? '' : 'bg-warn/5'}`}
@@ -93,47 +93,42 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
         isToday ? 'border-accent/60 bg-today' : 'border-line bg-paper'
       } ${drop ? 'outline-2 outline-accent' : ''}`}
     >
-      <div
-        data-col-head
-        className={`sticky top-0 z-30 -mx-3 -mt-3 rounded-t-2xl px-3 pb-2 pt-3 ${isToday ? 'bg-today' : 'bg-paper'}`}
-      >
-        <header className="mb-3">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
-              <span className="text-2xl font-bold leading-none tracking-tight">
-                {d.getMonth() + 1}월 {d.getDate()}일
-              </span>
-              <span
-                className={`text-sm font-medium ${
-                  d.getDay() === 0 ? 'text-danger' : d.getDay() === 6 ? 'text-sat' : 'text-sub'
-                }`}
-              >
-                {weekdayRel(date, today)}
-              </span>
-            </div>
+      <header className="mb-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <span className="text-2xl font-bold leading-none tracking-tight">
+              {d.getMonth() + 1}월 {d.getDate()}일
+            </span>
             <span
-              className={`shrink-0 rounded-full px-3 py-1.5 text-sm font-bold ${
-                isToday ? 'bg-accent text-on-accent' : 'border border-line bg-card text-ink'
+              className={`text-sm font-medium ${
+                d.getDay() === 0 ? 'text-danger' : d.getDay() === 6 ? 'text-sat' : 'text-sub'
               }`}
             >
-              {relativeShort(date, today)}
+              {weekdayRel(date, today)}
             </span>
           </div>
-          <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-line">
-            <div className="h-full rounded-full bg-accent transition-all duration-300" style={{ width: `${pct}%` }} />
-          </div>
-          <p className="mt-1 text-xs text-sub">{total === 0 ? '비어 있음' : `${done.length}/${total} 완료`}</p>
-        </header>
+          <span
+            className={`shrink-0 rounded-full px-3 py-1.5 text-sm font-bold ${
+              isToday ? 'bg-accent text-on-accent' : 'border border-line bg-card text-ink'
+            }`}
+          >
+            {relativeShort(date, today)}
+          </span>
+        </div>
+        <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-line">
+          <div className="h-full rounded-full bg-accent transition-all duration-300" style={{ width: `${pct}%` }} />
+        </div>
+        <p className="mt-1 text-xs text-sub">{total === 0 ? '비어 있음' : `${done.length}/${total} 완료`}</p>
+      </header>
 
-        <form onSubmit={submit}>
-          <input
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="+ 할 일 추가"
-            className="w-full rounded-lg border border-dashed border-line bg-transparent px-3 py-2.5 text-sm outline-none transition-colors focus:border-accent focus:bg-card"
-          />
-        </form>
-      </div>
+      <form onSubmit={submit} className="mb-2">
+        <input
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder="+ 할 일 추가"
+          className="w-full rounded-lg border border-dashed border-line bg-transparent px-3 py-2.5 text-sm outline-none transition-colors focus:border-accent focus:bg-card"
+        />
+      </form>
 
       {isPast && todo.length > 0 && (
         <button
@@ -144,58 +139,61 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
         </button>
       )}
 
-      <div ref={body} data-col-body className="relative flex-1 space-y-1.5">
-        {drop && drop.mode === 'line' && <DropLine y={drop.y} left={drop.left} release={drop.release} />}
-        {drop && drop.mode !== 'line' && (
-          <div className="absolute right-0 z-20" style={{ top: drop.y, left: drop.left, height: drop.h }}>
-            <DropZones mode={drop.mode} />
-          </div>
-        )}
-        {col.blocks.length > 0 && (
-          <ul className="space-y-1.5">
-            {col.blocks.map((b) => (
-              <FamilyCard key={b.key} block={b} today={today} onOpen={onOpen}>
-                {b.rows.map((row) =>
-                  row.ghost ? (
-                    ghostRow(row, row.ghost)
-                  ) : (
-                    <TaskItem
-                      key={row.id}
-                      row={row}
-                      today={today}
-                      actions={actions}
-                      draggable={!b.sunk}
-                      onOpen={onOpen}
-                    />
-                  ),
-                )}
-              </FamilyCard>
-            ))}
-          </ul>
-        )}
-        {total === 0 && ghosts.length === 0 && dropped.length === 0 && (
-          <p className="px-1 pt-6 text-center text-xs text-sub">
-            {isPast ? '기록 없음' : `${monthDay(date)}에 할 일을 추가하거나 다른 날에서 끌어다 놓으세요`}
-          </p>
-        )}
-        {dropped.length > 0 && (
-          <details className="pt-1">
-            <summary className="cursor-pointer select-none text-xs text-sub">포기 {dropped.length}</summary>
-            <ul className="mt-1 space-y-0.5">
-              {dropped.map((t) => (
-                <li key={t.id} className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-sub">
-                  <span className="flex-1 truncate line-through">{t.title}</span>
-                  <button
-                    onClick={() => actions.restoreTask(t)}
-                    className="rounded px-2 py-1 text-xs hover:bg-paper hover:text-ink"
-                  >
-                    되돌리기
-                  </button>
-                </li>
+      <div ref={body} data-col-body className="relative min-h-0 flex-1 overflow-y-auto overscroll-y-contain pr-0.5">
+        {/* 짧은 목록도 상하 스크롤로 인식되게 해서, 세로로 쓸 때 옆 날짜로 넘어가지 않게 한다 */}
+        <div className="space-y-1.5 pointer-coarse:min-h-[calc(100%+1px)]">
+          {drop && drop.mode === 'line' && <DropLine y={drop.y} left={drop.left} release={drop.release} />}
+          {drop && drop.mode !== 'line' && (
+            <div className="absolute right-0 z-20" style={{ top: drop.y, left: drop.left, height: drop.h }}>
+              <DropZones mode={drop.mode} own={drop.own} />
+            </div>
+          )}
+          {col.blocks.length > 0 && (
+            <ul className="space-y-1.5">
+              {col.blocks.map((b) => (
+                <FamilyCard key={b.key} block={b} today={today} onOpen={onOpen}>
+                  {b.rows.map((row) =>
+                    row.ghost ? (
+                      ghostRow(row, row.ghost)
+                    ) : (
+                      <TaskItem
+                        key={row.id}
+                        row={row}
+                        today={today}
+                        actions={actions}
+                        draggable={!b.sunk}
+                        onOpen={onOpen}
+                      />
+                    ),
+                  )}
+                </FamilyCard>
               ))}
             </ul>
-          </details>
-        )}
+          )}
+          {total === 0 && ghosts.length === 0 && dropped.length === 0 && (
+            <p className="px-1 pt-6 text-center text-xs text-sub">
+              {isPast ? '기록 없음' : `${monthDay(date)}에 할 일을 추가하거나 다른 날에서 끌어다 놓으세요`}
+            </p>
+          )}
+          {dropped.length > 0 && (
+            <details className="pt-1">
+              <summary className="cursor-pointer select-none text-xs text-sub">포기 {dropped.length}</summary>
+              <ul className="mt-1 space-y-0.5">
+                {dropped.map((t) => (
+                  <li key={t.id} className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-sub">
+                    <span className="flex-1 truncate line-through">{t.title}</span>
+                    <button
+                      onClick={() => actions.restoreTask(t)}
+                      className="rounded px-2 py-1 text-xs hover:bg-paper hover:text-ink"
+                    >
+                      되돌리기
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </div>
       </div>
     </section>
   )

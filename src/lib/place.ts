@@ -1,7 +1,7 @@
 import type { Actions } from '../hooks/useAppData'
-import { linkChanges } from './chain'
-import { nodeSort, parentIn, type ColNode, type Column } from './column'
-import type { DragInfo } from './dnd'
+import { linkChanges, releaseLinks } from './chain'
+import { nodeSort, parentIn, type ColNode, type Column, type Row } from './column'
+import { pulledRight, type DragInfo } from './dnd'
 import { endSort, placeSorts } from './sort'
 import { descendants, type Tree } from './tree'
 import type { Task } from './types'
@@ -12,7 +12,8 @@ const EDGE = 0.27
 export interface DropPlan {
   id: string
   date: string | null
-  mode: 'line' | 'nest' | 'link'
+  /** release = 연속만 풀기, keep = 제자리(연속 계획을 막 끌기 시작했을 때의 안내) */
+  mode: 'line' | 'nest' | 'link' | 'release' | 'keep'
   /** undefined = 상위 계획 유지 */
   parent: string | null | undefined
   prev: string | null
@@ -20,6 +21,8 @@ export interface DropPlan {
   order: ColNode[]
   /** 연속 묶음 밖으로 끌어내 연결이 풀림 */
   release: boolean
+  /** 끌고 있는 항목 자신의 행 위인지 */
+  own?: boolean
   /** 표시 위치 (목록 스크롤 영역 기준) */
   y: number
   h: number
@@ -57,9 +60,30 @@ export function locateDrop({ drag, col, date, tree, box, x, y }: Args): DropPlan
     add(drag.id)
   }
   const all = col.blocks.flatMap((k) => k.rows)
-  if (all.some((r) => own.has(r.id) && inside(rectOf(r.id), y))) return 'self'
-  const rows = all.filter((r) => !own.has(r.id))
   const toY = (v: number) => Math.max(0, v - b.top + box.scrollTop)
+  const linked = same && free && chainRun(col, drag.id).length > 1
+  const pull = (r: DOMRect, row: Row, mode: 'release' | 'keep'): DropPlan => ({
+    id: drag.id,
+    date,
+    mode,
+    parent: undefined,
+    prev: null,
+    next: null,
+    order: [],
+    release: true,
+    y: toY(r.top),
+    h: r.height,
+    left: row.depth * INDENT,
+    own: row.id === drag.id,
+  })
+  const mine = all.find((r) => own.has(r.id) && inside(rectOf(r.id), y))
+  if (mine) {
+    const r = rectOf(drag.id)
+    const row = all.find((x) => x.id === drag.id)
+    if (!linked || !r || !row) return 'self'
+    return pull(r, row, pulledRight(drag, x, r) ? 'release' : 'keep')
+  }
+  const rows = all.filter((r) => !own.has(r.id))
 
   /** 이어진 계획 묶음의 화면 범위를 벗어났는지 */
   function isOut(): boolean {
@@ -94,6 +118,8 @@ export function locateDrop({ drag, col, date, tree, box, x, y }: Args): DropPlan
   const hit = rows.find((r) => inside(rectOf(r.id), y))
   if (hit && free && !hit.ghost) {
     const r = rectOf(hit.id) as DOMRect
+    // 이미 이어져 있는 앞 계획의 오른쪽 칸 = 연속 해제
+    if (linked && hit.id === task.after_id && x >= r.left + r.width / 2) return pull(r, hit, 'release')
     const f = (y - r.top) / r.height
     if (f > EDGE && f < 1 - EDGE && !descendants(tree, drag.id).has(hit.id)) {
       const pos = { y: toY(r.top), h: r.height, left: hit.depth * INDENT }
@@ -200,7 +226,11 @@ function rootOf(col: Column, id: string): string {
 /** 계산된 자리를 실제 데이터에 반영 */
 export function applyDrop(p: DropPlan, tree: Tree, actions: Actions) {
   const task = tree.byId.get(p.id)
-  if (!task) return
+  if (!task || p.mode === 'keep') return
+  if (p.mode === 'release') {
+    for (const [id, after] of releaseLinks([...tree.byId.values()], p.id)) actions.patchTask(id, { after_id: after })
+    return
+  }
   const sorts = placeSorts(
     p.order.map((n) => ({ id: n.id, sort: nodeSort(n) })),
     p.id,

@@ -3,6 +3,8 @@ export interface DragInfo {
   /** 끌기 시작한 칸의 날짜 */
   date: string | null
   ghost: boolean
+  /** 끌기 시작한 가로 위치 */
+  x: number
   /** 계획 탭에서 끌기 시작한 항목 */
   plan?: boolean
 }
@@ -13,4 +15,9 @@ let current: DragInfo | null = null
 export const getDrag = () => current
 export const setDrag = (d: DragInfo | null) => {
   current = d
+}
+
+/** 연속 계획을 오른쪽으로 끌어냈는지. 잡은 자리에서 조금만 움직인 것은 세지 않는다 */
+export function pulledRight(drag: DragInfo, x: number, r: DOMRect): boolean {
+  return x > Math.min(r.right - 24, Math.max(r.left + r.width / 2, drag.x + 40))
 }

@@ -71,3 +71,7 @@ export function linkChanges(tasks: Task[], m: Move): Map<string, string | null> 
   for (const [id, after] of cur) if (after !== orig.get(id)) out.set(id, after)
   return out
 }
+
+/** 자리는 그대로 두고 연속만 푼다 */
+export const releaseLinks = (tasks: Task[], id: string) =>
+  linkChanges(tasks, { id, mode: 'nest', prev: null, next: null, release: true })

@@ -4,7 +4,7 @@ import type { Task, TaskEvent } from './types'
 
 /** 날짜 칸의 크기와 모양 (빈 자리 표시도 같은 크기) */
 export const COLUMN_BOX =
-  'flex min-w-0 w-[84vw] shrink-0 snap-center flex-col rounded-2xl border p-3 transition-colors md:w-[min(512px,84vw)]'
+  'flex h-full min-w-0 w-[84vw] shrink-0 snap-center flex-col rounded-2xl border p-3 transition-colors md:w-[min(512px,84vw)]'
 
 export interface Ghost {
   task: Task

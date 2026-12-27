@@ -11,15 +11,18 @@ export function DropLine({ y, left, release }: { y: number; left: number; releas
   )
 }
 
-export function DropZones({ mode }: { mode: 'nest' | 'link' }) {
+type ZoneMode = 'nest' | 'link' | 'release' | 'keep'
+
+export function DropZones({ mode, own }: { mode: ZoneMode; own?: boolean }) {
   const cell = (on: boolean) =>
     `flex flex-1 items-center justify-center rounded-lg border-2 text-xs font-bold transition-colors ${
       on ? 'border-accent bg-accent text-on-accent' : 'border-dashed border-accent/50 bg-card/90 text-sub'
     }`
+  const left = mode === 'nest' || mode === 'keep'
   return (
     <div aria-hidden className="pointer-events-none absolute inset-0 z-20 flex gap-1 p-1">
-      <span className={cell(mode === 'nest')}>└ 하위로 넣기</span>
-      <span className={cell(mode === 'link')}>↓ 이어서 하기</span>
+      <span className={cell(left)}>{own ? '그대로 두기' : '└ 하위로 넣기'}</span>
+      <span className={cell(!left)}>{own || mode === 'release' ? '연속 해제' : '↓ 이어서 하기'}</span>
     </div>
   )
 }

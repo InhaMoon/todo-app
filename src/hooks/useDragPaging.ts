@@ -13,6 +13,7 @@ export function useDragPaging(boxRef: RefObject<HTMLElement | null>, page: (dir:
     let dirY = 0
     let timer = 0
     let raf = 0
+    let body: Element | null = null
 
     const turn = () => {
       if (!dirX) return
@@ -21,9 +22,8 @@ export function useDragPaging(boxRef: RefObject<HTMLElement | null>, page: (dir:
     }
     const roll = () => {
       raf = 0
-      const box = boxRef.current
-      if (!dirY || !box) return
-      box.scrollTop += dirY * 7
+      if (!dirY || !body) return
+      body.scrollTop += dirY * 7
       raf = requestAnimationFrame(roll)
     }
     const set = (x: number, y: number) => {
@@ -45,7 +45,9 @@ export function useDragPaging(boxRef: RefObject<HTMLElement | null>, page: (dir:
       if (e.clientY < r.top || e.clientY > r.bottom) return stop()
       const edgeX = Math.min(56, r.width * 0.12)
       const x = e.clientX < r.left + edgeX ? -1 : e.clientX > r.right - edgeX ? 1 : 0
-      const y = e.clientY < r.top + EDGE_Y ? -1 : e.clientY > r.bottom - EDGE_Y ? 1 : 0
+      body = (e.target as Element).closest('[data-date]')?.querySelector('[data-col-body]') ?? null
+      const c = body?.getBoundingClientRect()
+      const y = !c ? 0 : e.clientY < c.top + EDGE_Y ? -1 : e.clientY > c.bottom - EDGE_Y ? 1 : 0
       set(x, x ? 0 : y)
     }
     // 마우스가 창 밖으로 나가면 멈춘다. 손가락은 화면 끝에 닿아도 계속 넘긴다

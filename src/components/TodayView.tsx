@@ -101,7 +101,6 @@ export default function TodayView({ tasks, events, tree, stats, today, actions, 
 
   const { items: recent } = useRecentDrops()
   const scroller = useRef<HTMLDivElement>(null)
-  const track = useRef<HTMLDivElement>(null)
   /** 끌고 있는 항목이 있던 날짜. 그 칸이 사라지면 끌기가 끊기므로 계속 그린다 */
   const [dragDate, setDragDate] = useState<string | null>(null)
   const strip = useRef<HTMLDivElement>(null)
@@ -182,22 +181,6 @@ export default function TodayView({ tasks, events, tree, stats, today, actions, 
     requestAnimationFrame(step)
   }, [])
   useDragPaging(scroller, page)
-
-  // 긴 날을 내려 보다가 짧은 날로 넘기면 빈 곳만 보이므로 맨 위로 올린다
-  useEffect(() => {
-    const box = scroller.current
-    if (!box) return
-    const onEnd = () => {
-      if (getDrag() || box.scrollTop === 0) return
-      const col = box.querySelector(`[data-date="${focusRef.current}"]`)
-      const head = col?.querySelector('[data-col-head]')
-      const end = col?.querySelector('[data-col-body]')?.lastElementChild
-      if (head && (!end || end.getBoundingClientRect().bottom < head.getBoundingClientRect().bottom + 24))
-        box.scrollTo({ top: 0, behavior: 'smooth' })
-    }
-    box.addEventListener('scrollend', onEnd)
-    return () => box.removeEventListener('scrollend', onEnd)
-  }, [])
 
   const stat = (d: string) => {
     const list = (byDate.get(d) ?? []).filter((t) => t.status !== 'dropped' && !recent.has(t.id))
@@ -296,29 +279,27 @@ export default function TodayView({ tasks, events, tree, stats, today, actions, 
         onDragStart={() => setDragDate(getDrag()?.date ?? null)}
         onDragEnd={() => setDragDate(null)}
         onDropCapture={() => setDragDate(null)}
-        className="isolate min-h-0 flex-1 snap-x snap-mandatory overflow-auto overscroll-contain"
+        className="relative isolate flex min-h-0 flex-1 touch-pan-x snap-x snap-mandatory gap-5 overflow-x-auto overflow-y-hidden overscroll-x-contain px-3 py-3 md:gap-12 md:px-5"
       >
-        <div ref={track} className="relative flex min-h-full w-max gap-5 px-3 py-3 md:gap-12 md:px-5">
-          {days.map((d, i) => {
-            if (Math.abs(i - focusAt) > NEAR && d !== dragDate)
-              return <section key={d} data-date={d} className={`${COLUMN_BOX} border-line bg-paper`} />
-            return (
-              <DayColumn
-                key={d}
-                date={d}
-                today={today}
-                tasks={byDate.get(d) ?? EMPTY_TASKS}
-                ghosts={ghostsByDate.get(d) ?? EMPTY_GHOSTS}
-                tree={tree}
-                actions={actions}
-                onOpen={onOpen}
-                onJump={onJump}
-                tones={tones}
-              />
-            )
-          })}
-          <RolloverArrows boxRef={track} links={links} />
-        </div>
+        {days.map((d, i) => {
+          if (Math.abs(i - focusAt) > NEAR && d !== dragDate)
+            return <section key={d} data-date={d} className={`${COLUMN_BOX} border-line bg-paper`} />
+          return (
+            <DayColumn
+              key={d}
+              date={d}
+              today={today}
+              tasks={byDate.get(d) ?? EMPTY_TASKS}
+              ghosts={ghostsByDate.get(d) ?? EMPTY_GHOSTS}
+              tree={tree}
+              actions={actions}
+              onOpen={onOpen}
+              onJump={onJump}
+              tones={tones}
+            />
+          )
+        })}
+        <RolloverArrows boxRef={scroller} links={links} />
       </div>
     </div>
   )

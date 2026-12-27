@@ -94,10 +94,11 @@ export function weekRelative(key: string, today: string): string {
   return weekWord(daysBetween(weekStart(today), key) / 7)
 }
 
-/** "토요일" / "2주 후 금요일" / "1주 전 월요일". 앞뒤 6일 이내는 요일만 쓴다 */
+/** "토요일" / "저번주 월요일" / "다음주 월요일" / "2주 후 금요일". 이번 주는 요일만 쓴다 */
 export function weekdayRel(date: string, today: string): string {
   const n = Math.round(daysBetween(weekStart(today), weekStart(date)) / 7)
   const w = `${weekdayKo(date)}요일`
-  if (n === 0 || Math.abs(daysBetween(today, date)) < 7) return w
+  if (n === 0) return w
+  if (Math.abs(n) === 1) return `${n > 0 ? '다음주' : '저번주'} ${w}`
   return n > 0 ? `${n}주 후 ${w}` : `${-n}주 전 ${w}`
 }

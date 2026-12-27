@@ -55,7 +55,7 @@ export default function BacklogView({ tasks, tree, today, actions, onOpen }: Pro
         {drop && drop.mode === 'line' && <DropLine y={drop.y} left={drop.left} release={drop.release} />}
         {drop && drop.mode !== 'line' && (
           <div className="absolute right-0 z-20" style={{ top: drop.y, left: drop.left, height: drop.h }}>
-            <DropZones mode={drop.mode} />
+            <DropZones mode={drop.mode} own={drop.own} />
           </div>
         )}
         <ul className="space-y-1.5">
@@ -76,7 +76,7 @@ export default function BacklogView({ tasks, tree, today, actions, onOpen }: Pro
                       onDragStart={(e) => {
                         e.dataTransfer.setData('text/plain', row.task.title)
                         e.dataTransfer.effectAllowed = 'move'
-                        setDrag({ id: row.id, date: null, ghost: false })
+                        setDrag({ id: row.id, date: null, ghost: false, x: e.clientX })
                       }}
                       onDragEnd={() => setDrag(null)}
                       className="flex cursor-grab items-center gap-2 active:cursor-grabbing"

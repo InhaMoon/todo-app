@@ -208,12 +208,16 @@ export default function Main({ userId, email }: { userId: string; email: string 
   // 출석: 지난 할 일을 모두 정리했고 오늘 할 일을 하나 이상 완료했을 때 (서버도 같은 기준으로 기록한다)
   const earned = d.fresh && !streak.checkedToday && overdue.length === 0 && todayDone > 0
   const { checkIn } = d.actions
+  const progress = `${todayDone}/${overdue.length}`
+  const counted = useRef(progress)
   useEffect(() => {
-    if (!earned) return
+    // 여기서 방금 완료하거나 정리했을 때만 적는다. 다른 기기에서 한 일은 서버가 적는다
+    const changed = counted.current !== progress
+    counted.current = progress
+    if (!earned || !changed || !justTouched()) return
     const next = computeStreak([d.today, ...d.checkinDates], d.today)
     const on = new Set([d.today, ...d.checkinDates])
     checkIn()
-    if (!justTouched()) return
     celebrate({
       kind: 'attend',
       streak: next.streak,
@@ -224,7 +228,7 @@ export default function Main({ userId, email }: { userId: string; email: string 
         label: weekdayKo(x),
       })),
     })
-  }, [earned, checkIn, d.checkinDates, d.today, streak.shields])
+  }, [earned, progress, checkIn, d.checkinDates, d.today, streak.shields])
 
   return (
     <RecentDropsContext value={drops}>

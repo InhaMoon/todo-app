@@ -1,0 +1,5 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="setup" android:enabled="true" android:icon="@drawable/ic_logo" android:shortcutShortLabel="@string/setup">
+        <intent android:action="com.inhamoon.todomino.SETUP" android:targetPackage="com.inhamoon.todomino" android:targetClass="com.inhamoon.todomino.MainActivity" />
+    </shortcut>
+</shortcuts>

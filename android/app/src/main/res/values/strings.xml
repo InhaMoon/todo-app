@@ -1,0 +1,16 @@
+<resources>
+    <string name="app_name">ToDomino</string>
+    <string name="widget_name">오늘 할 일</string>
+    <string name="widget_desc">연속 출석과 오늘 할 일</string>
+    <string name="setup">위젯 설정</string>
+    <string name="email">이메일</string>
+    <string name="password">비밀번호</string>
+    <string name="login">로그인</string>
+    <string name="login_hint">위젯이 할 일을 불러오려면 ToDomino 계정으로 한 번 로그인해야 합니다.</string>
+    <string name="add_widget">홈 화면에 위젯 추가</string>
+    <string name="open_app">ToDomino 열기</string>
+    <string name="logout">로그아웃</string>
+    <string name="refresh">새로고침</string>
+    <string name="sample">할 일 예시</string>
+    <string name="asset_statements" translatable="false">[{\"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": {\"namespace\": \"web\", \"site\": \"https://todo-app-eight-psi-69.vercel.app\"}}]</string>
+</resources>

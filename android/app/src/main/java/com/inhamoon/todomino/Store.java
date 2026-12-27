@@ -1,0 +1,147 @@
+package com.inhamoon.todomino;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/** 로그인 정보, 마지막으로 받은 데이터, 아직 서버에 보내지 못한 완료 표시 */
+final class Store {
+    private static final Object LOCK = new Object();
+    private final SharedPreferences prefs;
+
+    Store(Context context) {
+        prefs = context.getApplicationContext().getSharedPreferences("todomino", Context.MODE_PRIVATE);
+    }
+
+    void saveSession(JSONObject s) throws JSONException {
+        long expires = s.optLong("expires_at", System.currentTimeMillis() / 1000 + s.optLong("expires_in", 3600));
+        prefs.edit()
+                .putString("access", s.getString("access_token"))
+                .putString("refresh", s.getString("refresh_token"))
+                .putLong("expires", expires)
+                .commit();
+    }
+
+    boolean signedIn() {
+        return refreshToken() != null;
+    }
+
+    String refreshToken() {
+        return prefs.getString("refresh", null);
+    }
+
+    String accessToken() {
+        return prefs.getString("access", null);
+    }
+
+    long expiresAt() {
+        return prefs.getLong("expires", 0);
+    }
+
+    void endSession() {
+        prefs.edit().remove("access").remove("refresh").remove("expires").commit();
+    }
+
+    void clear() {
+        synchronized (LOCK) {
+            prefs.edit().clear().commit();
+        }
+    }
+
+    private JSONObject json(String key) {
+        try {
+            return new JSONObject(prefs.getString(key, "{}"));
+        } catch (JSONException e) {
+            return new JSONObject();
+        }
+    }
+
+    boolean loaded() {
+        return prefs.contains("data");
+    }
+
+    int startHour() {
+        return json("data").optInt("hour", 2);
+    }
+
+    LocalDate today() {
+        return Today.date(System.currentTimeMillis(), startHour(), ZoneId.systemDefault());
+    }
+
+    void saveData(int hour, JSONArray checkins, JSONArray tasks) throws JSONException {
+        JSONObject data = new JSONObject().put("hour", hour).put("checkins", checkins).put("tasks", tasks);
+        prefs.edit().putString("data", data.toString()).commit();
+    }
+
+    Set<String> checkins() {
+        Set<String> out = new HashSet<>();
+        JSONArray a = json("data").optJSONArray("checkins");
+        for (int i = 0; a != null && i < a.length(); i++) out.add(a.optJSONObject(i).optString("date"));
+        return out;
+    }
+
+    /** 오늘 할 일. 아직 보내지 못한 완료 표시도 반영한다 */
+    List<Today.Task> tasks() {
+        String today = today().toString();
+        JSONObject pending = json("pending");
+        List<Today.Task> out = new ArrayList<>();
+        JSONArray a = json("data").optJSONArray("tasks");
+        for (int i = 0; a != null && i < a.length(); i++) {
+            JSONObject o = a.optJSONObject(i);
+            if (!today.equals(o.optString("scheduled_date"))) continue;
+            Today.Task t = new Today.Task();
+            t.id = o.optString("id");
+            t.title = o.optString("title");
+            t.parent = o.isNull("parent_id") ? null : o.optString("parent_id");
+            t.after = o.isNull("after_id") ? null : o.optString("after_id");
+            t.created = o.optString("created_at");
+            t.sort = o.optDouble("sort_order", 0);
+            JSONObject p = pending.optJSONObject(t.id);
+            t.done = "done".equals(p != null ? p.optString("status") : o.optString("status"));
+            out.add(t);
+        }
+        return out;
+    }
+
+    void setDone(String id, boolean done) {
+        synchronized (LOCK) {
+            try {
+                JSONObject patch = new JSONObject()
+                        .put("status", done ? "done" : "todo")
+                        .put("completed_at", done ? Instant.now().toString() : JSONObject.NULL);
+                prefs.edit().putString("pending", json("pending").put(id, patch).toString()).commit();
+            } catch (JSONException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+    }
+
+    JSONObject pending() {
+        return json("pending");
+    }
+
+    /** 서버에 저장된 변경을 받아 둔 데이터에 합친다. 그 사이 또 눌렀으면 새 변경은 남긴다 */
+    void settle(String id, JSONObject sent) throws JSONException {
+        synchronized (LOCK) {
+            JSONObject data = json("data");
+            JSONArray a = data.optJSONArray("tasks");
+            for (int i = 0; a != null && i < a.length(); i++) {
+                JSONObject o = a.getJSONObject(i);
+                if (id.equals(o.optString("id"))) o.put("status", sent.getString("status"));
+            }
+            JSONObject pending = json("pending");
+            JSONObject now = pending.optJSONObject(id);
+            if (now != null && now.toString().equals(sent.toString())) pending.remove(id);
+            prefs.edit().putString("data", data.toString()).putString("pending", pending.toString()).commit();
+        }
+    }
+}

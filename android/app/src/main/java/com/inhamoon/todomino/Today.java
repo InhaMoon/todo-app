@@ -1,0 +1,118 @@
+package com.inhamoon.todomino;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/** 웹의 날짜·출석·정렬 규칙(dates.ts, column.ts)과 같은 결과를 낸다 */
+final class Today {
+    static final class Task {
+        String id, title, parent, after, created;
+        boolean done;
+        double sort;
+    }
+
+    static final class Row {
+        final Task task;
+        final int depth;
+
+        Row(Task task, int depth) {
+            this.task = task;
+            this.depth = depth;
+        }
+    }
+
+    private Today() {}
+
+    /** 하루 시작 시각 기준의 오늘 */
+    static LocalDate date(long now, int startHour, ZoneId zone) {
+        return Instant.ofEpochMilli(now - startHour * 3600_000L).atZone(zone).toLocalDate();
+    }
+
+    /** 다음 날로 넘어가는 시각 */
+    static long nextDay(long now, int startHour, ZoneId zone) {
+        return date(now, startHour, zone).plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() + startHour * 3600_000L;
+    }
+
+    /** 오늘 미출석이면 어제까지의 연속 일수 */
+    static int streak(Set<String> dates, LocalDate today) {
+        LocalDate d = dates.contains(today.toString()) ? today : today.minusDays(1);
+        int n = 0;
+        for (; dates.contains(d.toString()); d = d.minusDays(1)) n++;
+        return n;
+    }
+
+    /** 미완수가 위, 완료가 아래. 하위는 상위 바로 밑에, 연속 계획은 이어서 */
+    static List<Row> rows(List<Task> tasks) {
+        Map<String, Task> byId = new LinkedHashMap<>();
+        for (Task t : tasks) byId.put(t.id, t);
+        Map<String, String> parent = new HashMap<>();
+        Map<String, List<Task>> kids = new HashMap<>();
+        for (Task t : byId.values()) {
+            String p = byId.containsKey(t.parent) && !t.id.equals(t.parent) ? t.parent : null;
+            Set<String> seen = new HashSet<>();
+            seen.add(t.id);
+            for (String c = p; c != null; c = parent.get(c)) {
+                if (!seen.add(c)) {
+                    p = null;
+                    break;
+                }
+            }
+            parent.put(t.id, p);
+            kids.computeIfAbsent(p, k -> new ArrayList<>()).add(t);
+        }
+        Map<String, Boolean> open = new HashMap<>();
+        for (Task t : byId.values()) isOpen(t, kids, open);
+        for (List<Task> level : kids.values()) {
+            level.sort(Comparator.comparing((Task t) -> !open.get(t.id)).thenComparingDouble(t -> t.sort).thenComparing(t -> t.created));
+        }
+        List<Row> out = new ArrayList<>();
+        walk(null, 0, kids, open, out);
+        return out;
+    }
+
+    private static boolean isOpen(Task t, Map<String, List<Task>> kids, Map<String, Boolean> open) {
+        Boolean known = open.get(t.id);
+        if (known != null) return known;
+        boolean v = !t.done;
+        for (Task k : kids.getOrDefault(t.id, List.of())) v |= isOpen(k, kids, open);
+        open.put(t.id, v);
+        return v;
+    }
+
+    private static void walk(String pid, int depth, Map<String, List<Task>> kids, Map<String, Boolean> open, List<Row> out) {
+        List<Task> level = kids.getOrDefault(pid, List.of());
+        Map<String, Task> here = new HashMap<>();
+        for (Task t : level) here.put(t.id, t);
+        Map<String, List<Task>> next = new HashMap<>();
+        List<Task> heads = new ArrayList<>();
+        for (Task t : level) {
+            Task p = here.get(t.after);
+            boolean linked = p != null && p != t && java.util.Objects.equals(p.parent, t.parent) && open.get(p.id).equals(open.get(t.id));
+            if (linked) next.computeIfAbsent(p.id, k -> new ArrayList<>()).add(t);
+            else heads.add(t);
+        }
+        Set<String> seen = new HashSet<>();
+        List<Task> order = new ArrayList<>();
+        for (Task t : heads) chain(t, next, seen, order);
+        for (Task t : level) chain(t, next, seen, order);
+        for (Task t : order) {
+            out.add(new Row(t, depth));
+            walk(t.id, depth + 1, kids, open, out);
+        }
+    }
+
+    private static void chain(Task t, Map<String, List<Task>> next, Set<String> seen, List<Task> out) {
+        if (!seen.add(t.id)) return;
+        out.add(t);
+        for (Task n : next.getOrDefault(t.id, List.of())) chain(n, next, seen, out);
+    }
+}

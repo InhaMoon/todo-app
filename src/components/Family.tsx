@@ -47,7 +47,7 @@ export function FamilyCard({
 export function Rolled({ task }: { task: Task }) {
   if (!task.rollover_count) return null
   return (
-    <span className="mr-1 mt-1 inline-block rounded-full bg-warn/10 px-2 py-0.5 text-[11px] font-semibold text-warn">
+    <span className="ml-1.5 inline-block whitespace-nowrap rounded-full bg-warn/10 px-1.5 py-px align-[1px] text-[11px] font-semibold text-warn">
       이월 {task.rollover_count}회
     </span>
   )

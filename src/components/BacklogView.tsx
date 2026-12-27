@@ -87,8 +87,10 @@ export default function BacklogView({ tasks, repeats, tree, today, actions, onOp
                       className="flex cursor-grab items-center gap-2 active:cursor-grabbing"
                     >
                       <button onClick={() => onOpen(row.task)} className="min-w-0 flex-1 text-left">
-                        <span className={`block text-sm ${row.blocked ? 'text-sub' : ''}`}>{row.task.title}</span>
-                        <Rolled task={row.task} />
+                        <span className={`block text-sm ${row.blocked ? 'text-sub' : ''}`}>
+                          {row.task.title}
+                          <Rolled task={row.task} />
+                        </span>
                         {row.before && <BeforeLabel task={row.before} today={today} />}
                       </button>
                       <button

@@ -67,8 +67,8 @@ function TaskItem({ row, today, actions, onOpen, star, big }: Props) {
           >
             {task.title}
             {task.repeat_id && <IconRepeat className="ml-1.5 inline h-3.5 w-3.5 align-[-2px] text-sub" />}
+            <Rolled task={task} />
           </span>
-          <Rolled task={task} />
           {row.away && (
             <span className="mt-1 inline-block rounded-full bg-accent/10 px-2 py-0.5 text-[11px] font-semibold text-accent">
               하위 {row.away}

@@ -109,6 +109,7 @@ function PlanRow({ node, ctx, before, blocked }: { node: Task; ctx: PlanCtx; bef
               }`}
             >
               {node.title}
+              <Rolled task={node} />
             </span>
             {isDay && <span className="shrink-0 text-[11px] text-sub">{placeLabel(node, today)}</span>}
             {!isDay && s && s.total > 1 && (
@@ -117,7 +118,6 @@ function PlanRow({ node, ctx, before, blocked }: { node: Task; ctx: PlanCtx; bef
               </span>
             )}
           </span>
-          <Rolled task={node} />
           {before && <BeforeLabel task={before} today={today} />}
           {!isDay && s && s.total > 1 && (
             <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-line">

@@ -1,6 +1,7 @@
 <resources>
     <color name="paper">#12161F</color>
     <color name="card">#1C2230</color>
+    <color name="done">#263453</color>
     <color name="line">#364056</color>
     <color name="ink">#E8ECF4</color>
     <color name="sub">#9AA5BC</color>

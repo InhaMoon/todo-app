@@ -74,6 +74,7 @@ public class SyncJob extends JobService {
             JSONArray tasks = api.get("tasks?select=id,title,status,scheduled_date,parent_id,after_id,sort_order,created_at"
                     + "&scale=eq.day&status=in.(todo,done)&scheduled_date=in.(" + today + "," + today.plusDays(1) + ")");
             store.saveData(hour, checkins, tasks);
+            Push.register(store, api);
         }
     }
 }

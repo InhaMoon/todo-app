@@ -129,6 +129,7 @@ public class TodayWidget extends AppWidgetProvider {
         v.setTextViewText(R.id.text, r.task.title);
         v.setColor(R.id.text, "setTextColor", done ? R.color.sub : R.color.ink);
         v.setInt(R.id.text, "setPaintFlags", Paint.ANTI_ALIAS_FLAG | (done ? Paint.STRIKE_THRU_TEXT_FLAG : 0));
+        v.setInt(R.id.row, "setBackgroundResource", done ? R.drawable.bg_row_done : R.drawable.bg_row);
         v.setImageViewResource(R.id.check, done ? R.drawable.ic_check_on : R.drawable.ic_check_off);
         v.setContentDescription(R.id.check, r.task.title + (done ? " 완료 취소" : " 완료"));
         v.setViewLayoutMargin(R.id.row, RemoteViews.MARGIN_START, 18 * Math.min(r.depth, 4), TypedValue.COMPLEX_UNIT_DIP);

@@ -15,6 +15,8 @@
 
         <meta-data android:name="asset_statements" android:resource="@string/asset_statements" />
 
+        <meta-data android:name="firebase_messaging_installation_id_enabled" android:value="true" />
+
         <activity android:name=".MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -37,5 +39,8 @@
         </receiver>
 
         <service android:name=".SyncJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
+        <service android:name=".Push" android:exported="false">
+            <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT" /></intent-filter>
+        </service>
     </application>
 </manifest>

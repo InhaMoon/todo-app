@@ -47,13 +47,32 @@ final class Store {
         return prefs.getLong("expires", 0);
     }
 
+    /** 이 기기의 푸시 주소. 로그아웃해도 그대로다 */
+    String pushAddress() {
+        return prefs.getString("push_address", null);
+    }
+
+    void savePushAddress(String address) {
+        prefs.edit().putString("push_address", address).commit();
+    }
+
+    /** 지금 로그인한 사용자로 서버에 등록해 둔 주소 */
+    String pushSaved() {
+        return prefs.getString("push_saved", null);
+    }
+
+    void savePushSaved(String address) {
+        prefs.edit().putString("push_saved", address).commit();
+    }
+
     void endSession() {
-        prefs.edit().remove("access").remove("refresh").remove("expires").commit();
+        prefs.edit().remove("access").remove("refresh").remove("expires").remove("push_saved").commit();
     }
 
     void clear() {
         synchronized (LOCK) {
-            prefs.edit().clear().commit();
+            String address = pushAddress();
+            prefs.edit().clear().putString("push_address", address).commit();
         }
     }
 

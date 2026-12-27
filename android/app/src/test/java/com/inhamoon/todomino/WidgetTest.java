@@ -46,6 +46,7 @@ public class WidgetTest {
     private JSONArray tasks;
     private int tokenStatus = 200;
     private boolean down;
+    private int enrolled;
     private LocalDate today;
 
     private JSONObject task(String id, String title, String status, LocalDate day, String parent, String after, int sort) throws Exception {
@@ -63,6 +64,8 @@ public class WidgetTest {
         ((String[]) methods.get(null))[6] = "PATCH";
         store = new Store(context);
         store.clear();
+        store.savePushAddress(null);
+        Push.enroll = () -> enrolled++;
         today = store.today();
         tasks = new JSONArray()
                 .put(task("d", "아침 운동", "done", today, null, null, 0))
@@ -155,6 +158,36 @@ public class WidgetTest {
         SyncJob.sync(context);
         assertEquals("todo", tasks.getJSONObject(4).getString("status"));
         assertTrue(log.stream().anyMatch(l -> l.startsWith("PATCH") && l.contains("\"completed_at\":null")));
+    }
+
+    @Test
+    public void registersPushOnceAndUnregistersOnSignOut() throws Exception {
+        signInAndSync();
+        assertEquals("주소가 없으면 먼저 요청", 1, enrolled);
+        assertFalse(log.stream().anyMatch(l -> l.contains("rpc/")));
+
+        Robolectric.setupService(Push.class).onRegistered("phone-address-0123456789");
+        SyncJob.sync(context);
+        SyncJob.sync(context);
+        assertEquals(1, log.stream().filter(l -> l.contains("rpc/register_push") && l.contains("phone-address")).count());
+
+        new Api(store).signOut();
+        assertTrue(log.stream().anyMatch(l -> l.contains("rpc/unregister_push")));
+        signInAndSync();
+        assertEquals("다시 로그인하면 다시 등록", 2, log.stream().filter(l -> l.contains("rpc/register_push")).count());
+
+        Push.enroll = () -> { throw new IllegalStateException(); };
+        store.savePushAddress(null);
+        SyncJob.sync(context);
+        assertEquals("푸시를 못 써도 동기화는 된다", "a0 b1 c1 e0 d0+", order());
+    }
+
+    @Test
+    public void pushMessageSyncsAtOnce() throws Exception {
+        signInAndSync();
+        tasks.getJSONObject(4).put("status", "done");
+        Robolectric.setupService(Push.class).onMessageReceived(new com.google.firebase.messaging.RemoteMessage(new android.os.Bundle()));
+        assertEquals("a0 b1 c1 d0+ e0+", order());
     }
 
     @Test

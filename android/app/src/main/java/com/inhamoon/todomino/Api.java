@@ -38,6 +38,8 @@ final class Api {
 
     void signOut() {
         try {
+            String push = store.pushSaved();
+            if (push != null) rpc("unregister_push", new JSONObject().put("p_token", push));
             call("POST", "/auth/v1/logout?scope=local", token(), new JSONObject());
         } catch (IOException | JSONException ignored) {
             // 서버에 닿지 않아도 이 기기에서는 로그아웃한다
@@ -51,6 +53,10 @@ final class Api {
 
     void patch(String path, JSONObject body) throws IOException, JSONException {
         call("PATCH", "/rest/v1/" + path, token(), body);
+    }
+
+    void rpc(String name, JSONObject args) throws IOException, JSONException {
+        call("POST", "/rest/v1/rpc/" + name, token(), args);
     }
 
     private String token() throws IOException, JSONException {

@@ -5,7 +5,7 @@ import { linkChanges } from '../lib/chain'
 import { getDrag, setDrag } from '../lib/dnd'
 import type { Stat } from '../lib/tree'
 import type { Task } from '../lib/types'
-import { IconCheck, IconChevronDown, IconTarget } from './Icons'
+import { IconCheck, IconChevronDown } from './Icons'
 
 interface Props {
   tasks: Task[]
@@ -95,14 +95,12 @@ export default function GoalsStrip({ tasks, focus, stats, actions, onOpen, onPla
         aria-expanded={open}
         className="flex w-full items-center gap-2 rounded-xl border border-line bg-card px-3 py-2 text-xs text-sub shadow-sm transition-colors hover:border-accent hover:text-ink active:bg-accent/10"
       >
-        <IconTarget className="h-4 w-4 shrink-0 text-accent" />
-        <span className="min-w-0 flex-1 text-left">
-          <b className="text-ink">목표</b>
-          <span className="ml-2 whitespace-nowrap">
-            이번 주 <b className="text-ink">{count(weekly)}</b>
+        <span className="flex min-w-0 flex-1 flex-wrap gap-x-3 text-left">
+          <span className="whitespace-nowrap">
+            이번 주 목표 <b className="text-ink">{count(weekly)}</b>
           </span>
-          <span className="ml-2 whitespace-nowrap">
-            이번 달 <b className="text-ink">{count(monthly)}</b>
+          <span className="whitespace-nowrap">
+            이번 달 목표 <b className="text-ink">{count(monthly)}</b>
           </span>
         </span>
         <span className="flex shrink-0 items-center gap-0.5 font-semibold text-accent">

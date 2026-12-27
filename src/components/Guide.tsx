@@ -1028,7 +1028,11 @@ const PAGES: { name: string; items: Item[] }[] = [
   {
     name: '옮기기',
     items: [
-      ['날짜와 순서', '끌어다 놓습니다. 휴대폰은 꾹 누른 뒤 끕니다. 위의 날짜 줄에 놓아도 그날로 갑니다.', Move],
+      [
+        '날짜와 순서',
+        '끌어다 놓습니다. 휴대폰은 꾹 누른 뒤 끕니다. 위의 날짜 줄에 놓아도 됩니다. 원래 자리에서 10초 안에 되돌릴 수 있습니다.',
+        Move,
+      ],
       ['다른 탭으로', '끌면서 위의 탭에 대면 그 탭이 열립니다. 원하는 자리에 놓습니다.', Hold],
       ['날짜 넘기기', '옆으로 밉니다. "오늘"을 누르면 돌아옵니다.', Swipe],
     ],
@@ -1068,7 +1072,13 @@ const PAGES: { name: string; items: Item[] }[] = [
 ]
 
 /** 움직이는 사용법 */
-export default function Guide({ onClose }: { onClose: () => void }) {
+export default function Guide({
+  onClose,
+  first,
+}: {
+  onClose: () => void
+  /** 처음 온 사람에게 저절로 열림 */ first?: boolean
+}) {
   const box = useDialog<HTMLDivElement>()
   const [at, setAt] = useState(0)
   const go = (n: number) => setAt((v) => Math.min(PAGES.length - 1, Math.max(0, v + n)))
@@ -1111,14 +1121,25 @@ export default function Guide({ onClose }: { onClose: () => void }) {
               </button>
             ))}
           </div>
-          <button
-            onClick={onClose}
-            aria-label="닫기"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg hover:bg-paper"
-          >
-            <IconX className="h-5 w-5" />
-          </button>
+          {first ? (
+            <button onClick={onClose} className="shrink-0 rounded-lg px-2 py-2 text-sm text-sub hover:bg-paper">
+              건너뛰기
+            </button>
+          ) : (
+            <button
+              onClick={onClose}
+              aria-label="닫기"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg hover:bg-paper"
+            >
+              <IconX className="h-5 w-5" />
+            </button>
+          )}
         </div>
+        {first && at === 0 && (
+          <p className="border-b border-line bg-accent/10 px-4 py-2 text-sm">
+            <b>환영합니다!</b> {PAGES.length}쪽을 넘겨 보면 연습용 할 일 3개가 기다립니다.
+          </p>
+        )}
         <ul key={at} className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
           {PAGES[at].items.map(([title, text, Scene]) => (
             <li
@@ -1150,7 +1171,7 @@ export default function Guide({ onClose }: { onClose: () => void }) {
             onClick={() => (last ? onClose() : go(1))}
             className="flex-1 rounded-lg bg-accent py-2.5 font-semibold text-on-accent hover:bg-accent-hover"
           >
-            {last ? '닫기' : '다음'}
+            {last ? (first ? '시작하기' : '닫기') : '다음'}
           </button>
         </div>
       </div>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Actions } from '../hooks/useAppData'
-import { addDays, dateRange, weekdayKo } from '../lib/dates'
+import { addDays, dateRange, daysBetween, monthDay, relativeShort, weekdayKo } from '../lib/dates'
 import { movePath, type Ghost } from '../lib/column'
 import { TONE_COUNT } from '../lib/tones'
 import type { Stat, Tree } from '../lib/tree'
@@ -10,7 +10,7 @@ import { COLUMN_BOX } from '../lib/column'
 import { getDrag, setDrag } from '../lib/dnd'
 import { useGlide } from '../hooks/useGlide'
 import { useDragPaging } from '../hooks/useDragPaging'
-import { useRecentDrops } from '../lib/drops'
+import { useRecentDrops, wasAt } from '../lib/drops'
 import GoalsStrip from './GoalsStrip'
 import RolloverArrows, { type RolloverLink } from './RolloverArrows'
 import { IconChevronLeft, IconChevronRight } from './Icons'
@@ -91,6 +91,8 @@ export default function TodayView({
   }, [dayTasks])
   const byId = useMemo(() => new Map(tasks.map((t) => [t.id, t])), [tasks])
 
+  const { items: recent, moves } = useRecentDrops()
+
   // 이동 이력: 출발 칸에 남는 흔적과, 흔적 → 다음 위치 화살표
   const { ghostsByDate, links, tones } = useMemo(() => {
     const byTask = new Map<string, TaskEvent[]>()
@@ -114,10 +116,17 @@ export default function TodayView({
         out.push({ key: `${id}|${p.from}|${p.to}`, id, from: p.from, to: p.to, tone: tone.get(id) ?? 0 })
       }
     }
+    // 방금 옮긴 것은 원래 자리에 실행 취소로 보여 준다
+    for (const [id, { was }] of moves) {
+      const t = byId.get(id)
+      const from = was.scheduled_date
+      if (!t || !from || t.scale !== 'day' || t.status === 'dropped' || t.scheduled_date === from) continue
+      const rest = (g.get(from) ?? []).filter((x) => x.task.id !== id)
+      g.set(from, [...rest, { task: wasAt(t, was), to: t.scheduled_date, sort: was.sort_order, undo: true }])
+    }
     return { ghostsByDate: g, links: out, tones: tone }
-  }, [events, byId])
+  }, [events, byId, moves])
 
-  const { items: recent } = useRecentDrops()
   const scroller = useRef<HTMLDivElement>(null)
   /** 끌고 있는 항목이 있던 날짜. 그 칸이 사라지면 끌기가 끊기므로 계속 그린다 */
   const [dragDate, setDragDate] = useState<string | null>(null)
@@ -162,11 +171,27 @@ export default function TodayView({
     })
   }, [])
 
+  // 오늘 근처를 보는 동안에는 그제부터 나흘 뒤까지가 그대로 보인다. 벗어나면 보고 있는 날을 따라간다
+  const near = focus >= addDays(today, -2) && focus <= addDays(today, 4)
+  const lead = near ? addDays(today, -2) : addDays(focus, -3)
+  const shown = useRef('')
   useEffect(() => {
-    strip.current
-      ?.querySelector(`[data-chip="${focus}"]`)
-      ?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' })
-  }, [focus])
+    const box = strip.current
+    if (!box) return
+    const align = (behavior: ScrollBehavior) => {
+      const chip = box.querySelector<HTMLElement>(`[data-chip="${lead}"]`)
+      if (chip) box.scrollTo({ left: chip.offsetLeft, behavior })
+    }
+    align(shown.current ? 'smooth' : 'instant')
+    shown.current = lead
+    let first = true
+    const watch = new ResizeObserver(() => {
+      if (!first) align('instant')
+      first = false
+    })
+    watch.observe(box)
+    return () => watch.disconnect()
+  }, [lead, focus])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -198,7 +223,8 @@ export default function TodayView({
   const chipDrop = (d: string) => ({
     onDragOver: (e: React.DragEvent) => {
       const g = getDrag()
-      if (!g || g.ghost || g.plan) return
+      const t = g && !g.ghost && !g.plan ? byId.get(g.id) : undefined
+      if (!t || (d < today && t.status === 'todo')) return
       e.preventDefault()
       e.dataTransfer.dropEffect = 'move'
       if (overChip !== d) setOverChip(d)
@@ -222,33 +248,44 @@ export default function TodayView({
         <button
           onClick={() => scrollToDate(addDays(focus, -1), true)}
           aria-label="이전 날"
-          className="flex h-8 w-7 shrink-0 items-center justify-center rounded-lg text-sub hover:bg-card hover:text-ink"
+          className="flex h-8 w-7 shrink-0 items-center justify-center rounded-lg text-sub hover:bg-card hover:text-ink max-[359px]:hidden"
         >
           <IconChevronLeft />
         </button>
-        <div ref={strip} className="no-scrollbar flex flex-1 gap-0.5 overflow-x-auto">
+        <div ref={strip} className="no-scrollbar @container relative flex min-w-0 flex-1 overflow-x-auto">
           {days.map((d) => {
             const s = stat(d)
             const isFocus = d === focus
-            const isSun = weekdayKo(d) === '일'
+            const by = daysBetween(today, d)
+            const close = Math.abs(by) <= 1
             return (
               <button
                 key={d}
                 data-chip={d}
                 onClick={() => scrollToDate(d, true)}
                 {...chipDrop(d)}
-                className={`flex w-10 shrink-0 flex-col items-center rounded-lg py-1 text-center transition-colors ${
-                  overChip === d ? 'outline-2 -outline-offset-2 outline-accent' : ''
-                } ${
-                  isSun ? 'ml-1.5' : ''
-                } ${isFocus ? 'bg-accent text-on-accent' : d === today ? 'bg-accent/10 text-accent' : 'hover:bg-card'}`}
+                aria-current={d === today ? 'date' : undefined}
+                aria-label={`${monthDay(d)}(${weekdayKo(d)})${close ? ` ${relativeShort(d, today)}` : ''}`}
+                className={`flex shrink-0 flex-col items-center justify-end rounded-lg py-1 text-center transition-colors ${
+                  close ? 'w-[18cqw] min-w-9' : 'w-[11.5cqw] min-w-5.5'
+                } ${overChip === d ? 'outline-2 -outline-offset-2 outline-accent' : ''} ${
+                  isFocus ? 'bg-accent text-on-accent' : d === today ? 'bg-accent/10 text-accent' : 'hover:bg-card'
+                }`}
               >
-                <span className={`text-[10px] ${isFocus ? 'opacity-80' : (DAY_TONE[weekdayKo(d)] ?? 'opacity-80')}`}>
-                  {weekdayKo(d)}
-                </span>
-                <span className="text-sm font-semibold leading-tight">{d.slice(8).replace(/^0/, '')}</span>
                 <span
-                  className={`mt-0.5 h-1 w-5 overflow-hidden rounded-full ${isFocus ? 'bg-on-accent/30' : 'bg-line'}`}
+                  className={`whitespace-nowrap ${close ? 'text-xs font-bold' : 'text-[10px]'} ${
+                    isFocus || close ? '' : (DAY_TONE[weekdayKo(d)] ?? 'opacity-80')
+                  }`}
+                >
+                  {close ? relativeShort(d, today) : weekdayKo(d)}
+                </span>
+                <span
+                  className={close ? 'text-xl font-extrabold leading-tight' : 'text-sm font-semibold leading-tight'}
+                >
+                  {d.slice(8).replace(/^0/, '')}
+                </span>
+                <span
+                  className={`mt-0.5 h-1 overflow-hidden rounded-full ${close ? 'w-7' : 'w-4'} ${isFocus ? 'bg-on-accent/30' : 'bg-line'}`}
                 >
                   <span
                     className={`block h-full ${isFocus ? 'bg-on-accent' : 'bg-accent'}`}
@@ -262,7 +299,7 @@ export default function TodayView({
         <button
           onClick={() => scrollToDate(addDays(focus, 1), true)}
           aria-label="다음 날"
-          className="flex h-8 w-7 shrink-0 items-center justify-center rounded-lg text-sub hover:bg-card hover:text-ink"
+          className="flex h-8 w-7 shrink-0 items-center justify-center rounded-lg text-sub hover:bg-card hover:text-ink max-[359px]:hidden"
         >
           <IconChevronRight />
         </button>

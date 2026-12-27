@@ -112,6 +112,22 @@ export async function apiStopRepeat(id: string, keepId: string | null) {
   check(await supabase.rpc('stop_repeat', { p_id: id, p_keep: keepId }))
 }
 
+export async function apiDeleteEvent(id: string) {
+  check(await supabase.from('task_events').delete().eq('id', id))
+}
+
+/** 처음 온 사람이면 true. 여러 기기에서 동시에 열어도 한 곳에서만 true 가 된다 */
+export async function apiWelcome(userId: string): Promise<boolean> {
+  const r = await supabase
+    .from('user_settings')
+    .update({ welcomed_at: new Date().toISOString() })
+    .eq('user_id', userId)
+    .is('welcomed_at', null)
+    .select('user_id')
+  check(r)
+  return (r.data?.length ?? 0) > 0
+}
+
 /** 서버가 이 기기와 같은 "오늘"을 쓰도록 시간대를 맞춘다 */
 export async function apiSaveZone(userId: string, tz: string) {
   check(await supabase.from('user_settings').update({ tz }).eq('user_id', userId))

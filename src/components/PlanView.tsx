@@ -316,7 +316,8 @@ export default function PlanView({ tasks, tree, stats, today, actions, onOpen, o
           if (me.scale !== 'day')
             return () =>
               actions.addNode({ title: me.title, scale: 'day', key: d, parent_id: me.id, sort_order: endSort() })
-          return me.scheduled_date === d ? null : () => actions.moveTask(me, d)
+          // 끝내지 않은 할 일은 지난 날짜로 옮기지 않는다
+          return me.scheduled_date === d || (d < today && me.status === 'todo') ? null : () => actions.moveTask(me, d)
         })}
         className={`flex h-7 min-w-0 flex-col items-center justify-center rounded-md text-[10px] hover:bg-accent/10 md:h-8 md:rounded-lg md:text-xs ${
           d === today ? 'bg-accent! font-bold text-on-accent' : all ? 'bg-done' : dayTone(parseDate(d).getDay())

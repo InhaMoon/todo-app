@@ -6,7 +6,7 @@ import { useDialog } from '../hooks/useDialog'
 import { useTabDrag } from '../hooks/useTabDrag'
 import { SCALE_LABEL, buildTree, computeStats, descendants } from '../lib/tree'
 import { STAR_MAX, isStar, kidsOnDay, pickStars } from '../lib/star'
-import { RecentDropsContext, UNDO_MS } from '../lib/drops'
+import { RecentDropsContext, UNDO_MS, type RecentMove } from '../lib/drops'
 import type { TaskPatch } from '../lib/actions'
 import type { Task } from '../lib/types'
 import TodayView from './TodayView'
@@ -44,6 +44,8 @@ export default function Main({ userId, email }: { userId: string; email: string 
   const [showSettings, setShowSettings] = useState(false)
   const [showGuide, setShowGuide] = useState(false)
   const [showStats, setShowStats] = useState(false)
+  /** 처음 온 사람에게 저절로 열린 사용법을 닫았는지 */
+  const [greeted, setGreeted] = useState(false)
   const [tab, setTab] = useState<Tab>('planner')
   /** 장기계획의 달력에서 고른 날짜. 없으면 오늘 */
   const [startDate, setStartDate] = useState<string | null>(null)
@@ -54,6 +56,18 @@ export default function Main({ userId, email }: { userId: string; email: string 
   const [recent, setRecent] = useState<ReadonlyMap<string, Task>>(() => new Map())
   const forget = useCallback((id: string) => {
     setRecent((prev) => {
+      if (!prev.has(id)) return prev
+      const next = new Map(prev)
+      next.delete(id)
+      return next
+    })
+  }, [])
+  /** 방금 날짜를 옮긴 할 일. 원래 자리에 잠시 실행 취소를 보여 준다 */
+  const [moves, setMoves] = useState<ReadonlyMap<string, RecentMove>>(() => new Map())
+  const moveTimers = useRef(new Map<string, number>())
+  const forgetMove = useCallback((id: string) => {
+    clearTimeout(moveTimers.current.get(id))
+    setMoves((prev) => {
       if (!prev.has(id)) return prev
       const next = new Map(prev)
       next.delete(id)
@@ -82,6 +96,7 @@ export default function Main({ userId, email }: { userId: string; email: string 
   )
   const picks = useMemo(() => pickStars(todayList), [todayList])
   const todayDone = todayList.filter((t) => t.status === 'done').length
+  const { today } = d
   const latest = useRef({ tree, recent, todayList })
   /** 방금 옮겨서 아직 tree 에 반영되지 않은 날짜 */
   const moved = useRef(new Map<string, string | null>())
@@ -115,7 +130,7 @@ export default function Main({ userId, email }: { userId: string; email: string 
   const timers = useRef(new Map<string, number>())
   /** 상위와 함께 포기·삭제한 하위들. 상위를 되돌리면 같이 되돌린다 */
   const together = useRef(new Map<string, string[]>())
-  const { dropTask, undoDrop, deleteTask, undoDelete, purgeTask } = d.actions
+  const { dropTask, undoDrop, deleteTask, undoDelete, purgeTask, undoMove, patchTask } = d.actions
   const removeAll = useCallback(
     (kind: 'drop' | 'delete', list: Task[], reason?: string) => {
       together.current.set(
@@ -140,6 +155,22 @@ export default function Main({ userId, email }: { userId: string; email: string 
   )
 
   const actions = useMemo(() => {
+    /** 날짜가 바뀐 할 일을 10초 동안 되돌릴 수 있게 적어 둔다 */
+    const remember = (t: Task, to: string | null, eventId: string | null) => {
+      const { tree } = latest.current
+      const was = tree.byId.get(t.id)
+      if (!was || was.scale !== 'day' || was.scheduled_date === to) return
+      const links = new Map([...tree.byId.values()].map((x) => [x.id, x.after_id]))
+      setMoves((prev) => new Map(prev).set(t.id, { was, links, eventId }))
+      clearTimeout(moveTimers.current.get(t.id))
+      moveTimers.current.set(
+        t.id,
+        window.setTimeout(() => forgetMove(t.id), UNDO_MS),
+      )
+    }
+    /** 끝내지 않은 할 일을 지난 날짜에 놓으면 그날 출석이 막힌다 */
+    const tooEarly = (t: Task, to: string | null) =>
+      t.scale === 'day' && t.status === 'todo' && !!to && to < today && to !== t.scheduled_date
     const below = (id: string, openOnly: boolean) => {
       const { tree, recent } = latest.current
       return [...descendants(tree, id)].flatMap((k) => {
@@ -159,8 +190,10 @@ export default function Main({ userId, email }: { userId: string; email: string 
       moved.current.has(id)
         ? (moved.current.get(id) ?? null)
         : (latest.current.tree.byId.get(id)?.scheduled_date ?? null)
-    const moveTask: Actions['moveTask'] = (t, to, ...rest) => {
-      d.actions.moveTask(t, to, ...rest)
+    const moveTask: Actions['moveTask'] = (t, to, reason, sort, eventId = crypto.randomUUID()) => {
+      if (tooEarly(t, to)) return
+      remember(t, to, eventId)
+      d.actions.moveTask(t, to, reason, sort, eventId)
       moved.current.set(t.id, to)
       join(t.id, t.parent_id, to)
     }
@@ -169,7 +202,9 @@ export default function Main({ userId, email }: { userId: string; email: string 
       moveTask,
       moveMany: (list: Task[], to: string | null) => list.forEach((t) => moveTask(t, to)),
       setPeriod: (t: Task, key: string | null) => {
+        if (tooEarly(t, key)) return
         d.actions.setPeriod(t, key)
+        remember(t, key, null)
         join(t.id, t.parent_id, key)
       },
       patchTask: (id: string, patch: TaskPatch) => {
@@ -202,7 +237,7 @@ export default function Main({ userId, email }: { userId: string; email: string 
         else removeAll('delete', [t])
       },
     }
-  }, [d.actions, removeAll, cheer])
+  }, [d.actions, today, removeAll, cheer, forgetMove])
 
   const drops = useMemo(
     () => ({
@@ -215,8 +250,36 @@ export default function Main({ userId, email }: { userId: string; email: string 
           forget(k)
         }
       },
+      moves,
+      undoMove: (id: string) => {
+        const m = moves.get(id)
+        forgetMove(id)
+        if (!m) return
+        const { was, links } = m
+        const now = new Map(d.tasks.map((t) => [t.id, t]))
+        // 그사이 지워진 할 일로는 다시 잇지 않는다
+        const alive = (k: string | null) => (k && now.has(k) ? k : null)
+        undoMove(
+          was,
+          {
+            scheduled_date: was.scheduled_date,
+            sort_order: was.sort_order,
+            rollover_count: was.rollover_count,
+            star_on: was.star_on,
+            parent_id: alive(was.parent_id),
+            after_id: alive(was.after_id),
+          },
+          m.eventId,
+        )
+        // 빠지거나 끼어들면서 바뀐 앞뒤 연결도 되돌린다
+        for (const t of d.tasks) {
+          const before = links.get(t.id)
+          if (t.id === id || before === undefined || before === t.after_id) continue
+          if (before === id || t.after_id === id) patchTask(t.id, { after_id: alive(before) })
+        }
+      },
     }),
-    [recent, d.tasks, undoDrop, undoDelete, forget],
+    [recent, moves, d.tasks, undoDrop, undoDelete, undoMove, patchTask, forget, forgetMove],
   )
 
   useEffect(() => {
@@ -229,6 +292,7 @@ export default function Main({ userId, email }: { userId: string; email: string 
       else {
         setShowSettings(false)
         setShowGuide(false)
+        setGreeted(true)
         setShowStats(false)
       }
     }
@@ -348,8 +412,6 @@ export default function Main({ userId, email }: { userId: string; email: string 
               streak={streak}
               checkinDates={d.checkinDates}
               today={d.today}
-              done={todayDone}
-              total={todayList.length}
               onOpen={() => setShowStats(true)}
             />
           </div>
@@ -462,7 +524,15 @@ export default function Main({ userId, email }: { userId: string; email: string 
             </DialogBox>
           </div>
         )}
-        {showGuide && <Guide onClose={() => setShowGuide(false)} />}
+        {(showGuide || (d.newcomer && !greeted)) && (
+          <Guide
+            first={d.newcomer && !greeted}
+            onClose={() => {
+              setShowGuide(false)
+              setGreeted(true)
+            }}
+          />
+        )}
 
         {d.error && (
           <div className="flex items-center justify-between bg-warn/10 px-4 py-2 text-sm text-warn">

@@ -62,6 +62,19 @@ export const IconFlame = (p: P) => (
     />
   </svg>
 )
+/** 안쪽이 밝은 불꽃. 연속 출석을 눈에 띄게 보여 줄 때 쓴다 */
+export const IconBlaze = ({ className, core }: P & { core: string }) => (
+  <svg viewBox="4 1 16 21" className={className} aria-hidden="true">
+    <path
+      d="M12.600 1.500c.9 3.700-1.300 5.300-3 7.700C8 11.300 5 13 5 16a7 6.200 0 0014 0c0-3-1.600-5-3.300-6.800.2 1.700-.2 2.700-1.100 3.300.3-3.800.2-7.700-2-11z"
+      fill="currentColor"
+    />
+    <path
+      d="M12 12.500c.4 1.700-2.900 2.900-2.900 5.500a2.900 2.900 0 005.800 0c0-2.400-1.900-3.300-2.900-5.500z"
+      fill={core}
+    />
+  </svg>
+)
 export const IconRepeat = (p: P) => (
   <Svg {...p}>
     <path d="M17 3l3.5 3.5L17 10M20 6.500H8a4 4 0 00-4 4v1M7 21l-3.500-3.500L7 14M4 17.500h12a4 4 0 004-4v-1" />

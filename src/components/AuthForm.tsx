@@ -11,6 +11,26 @@ const MESSAGES: Record<string, string> = {
 
 const TITLE = { signin: '로그인', signup: '회원가입', reset: '비밀번호 재설정' }
 
+/** 줄지어 넘어졌다가 다시 서는 도미노와 앱 소개 한 줄 */
+function Intro() {
+  return (
+    <div className="space-y-3">
+      <div aria-hidden className="flex h-16 items-end justify-center gap-3 overflow-hidden">
+        {Array.from({ length: 8 }, (_, i) => (
+          <span
+            key={i}
+            className="topple h-11 w-3.5 origin-bottom-right rounded bg-accent"
+            style={{ animationDelay: `${i * 0.1}s` }}
+          />
+        ))}
+      </div>
+      <p className="text-center text-sm text-balance text-sub">
+        하루 할 일을 하나씩 넘어뜨리고, <b className="text-ink">매일 이어 가는</b> 할 일 앱
+      </p>
+    </div>
+  )
+}
+
 export default function AuthForm() {
   const [mode, setMode] = useState<'signin' | 'signup' | 'reset'>('signin')
   const [email, setEmail] = useState('')
@@ -41,6 +61,7 @@ export default function AuthForm() {
     <main className="min-h-screen flex items-center justify-center bg-paper text-ink p-4">
       <form onSubmit={submit} className="w-full max-w-sm space-y-4 rounded-xl bg-card border border-line p-6">
         <Logo />
+        <Intro />
         <h1 className="text-2xl font-bold">{TITLE[mode]}</h1>
         <input
           type="email"

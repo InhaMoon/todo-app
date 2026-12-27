@@ -235,6 +235,7 @@ function SheetBody({ task, tasks, repeats, tree, stats, today, actions, onOpen, 
                 tabIndex={-1}
                 aria-hidden
                 value={day ?? ''}
+                min={task.status === 'todo' ? today : undefined}
                 onChange={(e) => actions.setPeriod(task, e.target.value || null)}
                 className="pointer-events-none absolute inset-0 h-full w-full opacity-0"
               />

@@ -1,4 +1,4 @@
-@import "tailwindcss";
+@import 'tailwindcss';
 
 @theme {
   --color-paper: #f6f8fc;
@@ -12,6 +12,9 @@
   --color-danger: #d92d3a;
   --color-sat: #2563eb;
   --color-flame: #f26a1b;
+  /* 오늘 출석했을 때 연속 출석 칸을 채우는 색 */
+  --color-blaze: #e0540a;
+  --color-on-blaze: #ffffff;
   --color-on-accent: #ffffff;
   --color-stripe: #eef0f4;
   --color-done: color-mix(in srgb, var(--color-accent) 13%, var(--color-card));
@@ -25,6 +28,7 @@
 [data-theme='green'] {
   --color-stripe: #f0ece2;
   --color-flame: #a65a24;
+  --color-blaze: #a65a24;
   --color-paper: #f4f1ea;
   --color-card: #fdfcf8;
   --color-line: #ddd7ca;
@@ -60,6 +64,8 @@
 [data-theme='black'] {
   --color-stripe: #28282b;
   --color-flame: #e39a5c;
+  --color-blaze: #e8853a;
+  --color-on-blaze: #121213;
   color-scheme: dark;
   --color-sat: #74a9ff;
   --color-paper: #0f0f10;
@@ -109,6 +115,24 @@ body {
 }
 .undo-bar {
   animation: undo-bar linear forwards;
+}
+
+@keyframes topple {
+  0%,
+  12% {
+    rotate: 0deg;
+  }
+  26%,
+  78% {
+    rotate: 52deg;
+  }
+  92%,
+  100% {
+    rotate: 0deg;
+  }
+}
+.topple {
+  animation: topple 4.5s ease-in infinite;
 }
 
 @keyframes pop-in {
@@ -187,6 +211,7 @@ body {
 }
 @media (prefers-reduced-motion: reduce) {
   .pop-in,
+  .topple,
   .flame-in,
   .num-in,
   .dot-in,

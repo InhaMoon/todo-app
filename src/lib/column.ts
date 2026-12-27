@@ -8,8 +8,11 @@ export const COLUMN_BOX =
 
 export interface Ghost {
   task: Task
-  to: string
+  /** 옮겨 간 날짜. 대기로 갔으면 null */
+  to: string | null
   sort: number | null
+  /** 방금 옮겨서 아직 되돌릴 수 있음. 원래 자리에 그대로 보여 준다 */
+  undo?: boolean
 }
 
 export interface ColNode {
@@ -54,6 +57,9 @@ export interface Column {
 
 const LAST = Number.MAX_SAFE_INTEGER
 
+/** 이미 떠난 자리에 남은 흔적인지. 아직 되돌릴 수 있는 것은 제자리에 있는 것으로 본다 */
+const left = (n: ColNode) => !!n.ghost && !n.ghost.undo
+
 export const nodeSort = (n: ColNode) => (n.ghost ? (n.ghost.sort ?? LAST) : n.task.sort_order)
 
 const byNode = (a: ColNode, b: ColNode) =>
@@ -62,7 +68,7 @@ const byNode = (a: ColNode, b: ColNode) =>
 /** 같은 칸 안에서 붙을 상위 항목. 실제 항목은 상위의 "흔적" 아래에는 붙지 않는다 */
 export function parentIn(nodes: Map<string, ColNode>, task: Task, ghost: boolean): string | null {
   const p = task.parent_id ? nodes.get(task.parent_id) : undefined
-  if (!p || p.id === task.id || (p.ghost && !ghost)) return null
+  if (!p || p.id === task.id || (left(p) && !ghost)) return null
   return p.id
 }
 
@@ -114,7 +120,7 @@ export function buildColumn(tasks: Task[], ghosts: Ghost[], tree: Tree): Column 
     const known = rank.get(n.id)
     if (known !== undefined) return known
     const kids = (children.get(n.id) ?? []).map(rankOf)
-    const own: Rank = n.ghost ? 1 : n.task.status === 'done' ? 2 : 0
+    const own: Rank = left(n) ? 1 : n.task.status === 'done' ? 2 : 0
     const v = kids.includes(0) ? 0 : own
     rank.set(n.id, v)
     return v
@@ -123,7 +129,7 @@ export function buildColumn(tasks: Task[], ghosts: Ghost[], tree: Tree): Column 
 
   const prevOf = (n: ColNode) => {
     const p = n.task.after_id ? nodes.get(n.task.after_id) : undefined
-    return p && !!p.ghost === !!n.ghost && p.task.parent_id === n.task.parent_id ? p.id : null
+    return p && left(p) === left(n) && p.task.parent_id === n.task.parent_id ? p.id : null
   }
   // 연속 계획도 한 묶음이다. 전부 끝나야 함께 완료로 내려간다
   const heads = children.get(null) ?? []

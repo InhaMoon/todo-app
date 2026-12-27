@@ -6,6 +6,7 @@ import { periodKeyOf, periodPatch, taskPeriod } from '../lib/tree'
 import {
   OfflineError,
   apiCheckIn,
+  apiDeleteEvent,
   apiDeleteTask,
   apiInsertTask,
   apiLogEvent,
@@ -15,6 +16,7 @@ import {
   apiSetGhostSort,
   apiStopRepeat,
   apiUpdateTask,
+  apiWelcome,
   check,
   fetchAll,
   type TaskPatch,
@@ -38,6 +40,9 @@ const RELOAD_GAP_MS = 15_000
 
 /** 삭제한 뒤 이 시간이 지나면 다른 기기에서도 되돌리지 않는 것으로 보고 완전히 지운다 */
 const PURGE_MS = 60_000
+
+/** 처음 온 사람이 바로 눌러 볼 수 있는 연습용 할 일 */
+const SAMPLES = ['ToDomino 사용법 읽기', '기지개 펴기', '물 한 잔 마시기']
 
 const OFFLINE = '인터넷 연결이 끊겼습니다. 이 화면을 열어 두면 바꾼 내용은 연결된 뒤 저장됩니다.'
 
@@ -71,6 +76,9 @@ export function useAppData(userId: string) {
   /** 서버에서 한 번이라도 받았는지. 그 전에는 저장해 둔 내용을 보여 준다 */
   const [fresh, setFresh] = useState(false)
   const [error, setError] = useState('')
+  /** 방금 가입해서 처음 들어온 사람 */
+  const [newcomer, setNewcomer] = useState(false)
+  const seeded = useRef(false)
 
   const pending = useRef(new Map<string, number>())
   /** 항목별로 마지막 저장이 끝난 시각 */
@@ -97,7 +105,7 @@ export function useAppData(userId: string) {
     const cutoff = formatDate(new Date(started - 45 * 86_400_000))
     try {
       const [s, rows, evs, ck, rp] = await Promise.all([
-        supabase.from('user_settings').select('day_start_hour,tz').maybeSingle(),
+        supabase.from('user_settings').select('day_start_hour,tz,welcomed_at').maybeSingle(),
         // 끝난 할 일은 최근 45일 것만. 단, 상위 계획의 진행률에 쓰이는 하위와 주간 이상 목표는 모두
         fetchAll<Task>((from, to) =>
           supabase
@@ -126,7 +134,7 @@ export function useAppData(userId: string) {
       // 받는 사이에 바꾼 항목은 응답이 더 오래된 내용이므로 화면의 것을 유지한다
       const mine = new Set(pending.current.keys())
       for (const [id, at] of savedAt.current) if (at >= started) mine.add(id)
-      const saved = s.data as { day_start_hour: number; tz: string } | null
+      const saved = s.data as { day_start_hour: number; tz: string; welcomed_at: string | null } | null
       const hour = saved?.day_start_hour
       const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
       if (saved && zone && saved.tz !== zone) apiSaveZone(userId, zone).catch(() => {})
@@ -141,6 +149,7 @@ export function useAppData(userId: string) {
       setCheckinDates((prev) => [...prev.filter((x) => mine.has(`checkin-${x}`) && !dates.includes(x)), ...dates])
       setError((e) => (e === OFFLINE ? '' : e))
       setFresh(true)
+      if (saved && !saved.welcomed_at && (await apiWelcome(userId)) && rows.length === 0) setNewcomer(true)
       // 되돌릴 시간이 지났는데 앱을 닫아서 남은 삭제 항목을 마저 지운다
       for (const t of rows)
         if (t.deleted_at && started - Date.parse(t.deleted_at) > PURGE_MS && !mine.has(t.id))
@@ -191,6 +200,11 @@ export function useAppData(userId: string) {
         })
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'task_events' }, (p) => {
+        if (p.eventType === 'DELETE') {
+          const id = (p.old as { id?: string }).id
+          if (id) setEvents((prev) => (prev.some((e) => e.id === id) ? prev.filter((e) => e.id !== id) : prev))
+          return
+        }
         const row = p.new as unknown as TaskEvent
         if (!row.from_date || !row.to_date || (pending.current.get(row.task_id) ?? 0) > 0) return
         setEvents((prev) => {
@@ -359,8 +373,14 @@ export function useAppData(userId: string) {
       enqueue(task.id, () => apiSetGhostSort(task.id, from, n))
     }
 
-    /** 기간/날짜 이동. to=null 이면 백로그(일 단위만). 현재 기간 이하에서 앞으로 미루면 이월 +1 */
-    const moveTask = (task: Task, to: string | null, reason?: string, sort?: number) => {
+    /** 기간/날짜 이동. to=null 이면 백로그(일 단위만). 현재 기간 이하에서 앞으로 미루면 이월 +1. eventId = 남길 기록의 id */
+    const moveTask = (
+      task: Task,
+      to: string | null,
+      reason?: string,
+      sort?: number,
+      eventId: string = crypto.randomUUID(),
+    ) => {
       const from = taskPeriod(task)
       const cur = periodKeyOf(task.scale, today)
       const isRollover = task.scale !== 'life' && to !== null && from !== null && from <= cur && to > from
@@ -372,7 +392,6 @@ export function useAppData(userId: string) {
       }
       patchLocal(task.id, patch)
       const type = isRollover ? 'rollover' : to === null ? 'backlog' : 'edit'
-      const eventId = crypto.randomUUID()
       if (isDayMove) {
         const ev: TaskEvent = {
           id: eventId,
@@ -388,6 +407,16 @@ export function useAppData(userId: string) {
       enqueue(task.id, async () => {
         await apiUpdateTask(task.id, patch)
         await apiLogEvent(task.id, type, today, reason, from, to, task.sort_order, eventId)
+      })
+    }
+
+    /** 방금 한 이동을 없던 일로 한다. was = 옮기기 전 모습 */
+    const undoMove = (was: Task, patch: TaskPatch, eventId: string | null) => {
+      patchLocal(was.id, patch)
+      if (eventId) setEvents((prev) => prev.filter((e) => e.id !== eventId))
+      enqueue(was.id, async () => {
+        await apiUpdateTask(was.id, patch)
+        if (eventId) await apiDeleteEvent(eventId)
       })
     }
 
@@ -515,6 +544,7 @@ export function useAppData(userId: string) {
       setSort,
       setGhostSort,
       moveTask,
+      undoMove,
       setPeriod,
       moveMany,
       dropTask,
@@ -533,6 +563,13 @@ export function useAppData(userId: string) {
     }
   }, [userId, today, enqueue, patchLocal, load])
 
+  // 연습용 할 일은 받아 온 목록과 섞이지 않게 처음 불러온 뒤에 넣는다
+  useEffect(() => {
+    if (!newcomer || seeded.current) return
+    seeded.current = true
+    SAMPLES.forEach((title, i) => actions.addNode({ title, scale: 'day', key: today, sort_order: i }))
+  }, [newcomer, actions, today])
+
   const clearError = useCallback(() => setError(''), [])
 
   return {
@@ -544,6 +581,7 @@ export function useAppData(userId: string) {
     repeats,
     ready: fresh || cached !== null,
     fresh,
+    newcomer,
     error,
     clearError,
     dayOffset,

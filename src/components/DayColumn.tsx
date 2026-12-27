@@ -16,7 +16,7 @@ import { IconArrowRight, IconChevronDown } from './Icons'
 import { StarBox } from './Stars'
 import SyncScroll from './SyncScroll'
 import TaskItem from './TaskItem'
-import UndoDrop from './UndoDrop'
+import UndoDrop, { UndoMove } from './UndoDrop'
 
 interface Props {
   date: string
@@ -73,17 +73,23 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
   const { col, top, stars } = useMemo(() => {
     const stars = pickStars(isPast ? [] : tasks)
     const lifted = stars.family
+    /** Top 3에 있다가 방금 옮겨 간 것은 그 안에 남긴다 */
+    const gone = isPast ? [] : ghosts.filter((g) => g.undo && g.task.star_on === date)
+    const traces = gone.length ? ghosts.filter((g) => !gone.includes(g)) : ghosts
     return {
       stars,
       top: buildColumn(
         tasks.filter((t) => lifted.has(t.id)),
-        [],
+        gone,
         tree,
       ),
-      col: buildColumn(lifted.size ? tasks.filter((t) => !lifted.has(t.id)) : tasks, ghosts, tree),
+      col: buildColumn(lifted.size ? tasks.filter((t) => !lifted.has(t.id)) : tasks, traces, tree),
     }
-  }, [tasks, ghosts, tree, isPast])
-  const { body, drop, handlers } = useRowDrop(col, date, tree, actions)
+  }, [tasks, ghosts, tree, isPast, date])
+  const { body, drop, handlers } = useRowDrop(col, date, tree, actions, (p) => {
+    // 끝내지 않은 할 일은 지난 날짜로 옮기지 않는다
+    return !isPast || tree.byId.get(p.id)?.scheduled_date === date
+  })
   const {
     body: topBody,
     drop: topMark,
@@ -106,7 +112,7 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
   /** 아직 아무것도 적지 않은 사람 */
   const first = isToday && tree.byId.size === 0
   const rest = col.blocks.flatMap((b) => b.rows.filter((x) => !x.ghost))
-  const showBox = picks.length > 0 || (isToday && total > 0 && (todo.length > 0 || !stars.decided))
+  const showBox = top.blocks.length > 0 || (isToday && total > 0 && (todo.length > 0 || !stars.decided))
 
   /** Top 3 위에 놓으면 놓은 자리에서 고른 것이 된다. 이미 고른 것은 그 안에서 순서를 바꾼다 */
   const starDrop = {
@@ -164,32 +170,43 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
     if (full) setUnfolded(true)
   }
 
-  const ghostRow = (row: Row, g: Ghost) => (
-    <RowShell
-      key={row.id}
-      row={row}
-      data-node={`${row.id}@${date}`}
-      data-row-id={row.id}
-      draggable
-      onDragStart={(e) => {
-        e.dataTransfer.setData('text/plain', row.task.title)
-        e.dataTransfer.effectAllowed = 'move'
-        setDrag({ id: row.id, date, ghost: true })
-      }}
-      onDragEnd={() => setDrag(null)}
-      className={`flex cursor-grab items-center gap-2 active:cursor-grabbing ${row.depth % 2 ? '' : 'bg-warn/5'}`}
-    >
-      <span className="min-w-0 flex-1 truncate text-sm text-sub">{row.task.title}</span>
-      <button
-        onClick={() => onJump(g.to)}
-        aria-label="이동한 날짜로 가기"
-        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-on-accent active:scale-95"
-        style={{ background: arrowTone(tones.get(row.id) ?? 0) }}
+  const ghostRow = (row: Row, g: Ghost) => {
+    if (g.undo)
+      return (
+        <RowShell key={row.id} row={row} data-node={`${row.id}@${date}`} data-row-id={row.id} className="bg-danger/10!">
+          <UndoMove
+            task={row.task}
+            to={g.to ? `${relativeShort(g.to, today).replace(/^D.*/, monthDay(g.to))}로` : '대기로'}
+          />
+        </RowShell>
+      )
+    return (
+      <RowShell
+        key={row.id}
+        row={row}
+        data-node={`${row.id}@${date}`}
+        data-row-id={row.id}
+        draggable
+        onDragStart={(e) => {
+          e.dataTransfer.setData('text/plain', row.task.title)
+          e.dataTransfer.effectAllowed = 'move'
+          setDrag({ id: row.id, date, ghost: true })
+        }}
+        onDragEnd={() => setDrag(null)}
+        className={`flex cursor-grab items-center gap-2 active:cursor-grabbing ${row.depth % 2 ? '' : 'bg-warn/5'}`}
       >
-        <IconArrowRight className="h-4 w-4" />
-      </button>
-    </RowShell>
-  )
+        <span className="min-w-0 flex-1 truncate text-sm text-sub">{row.task.title}</span>
+        <button
+          onClick={() => g.to && onJump(g.to)}
+          aria-label="이동한 날짜로 가기"
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-on-accent active:scale-95"
+          style={{ background: arrowTone(tones.get(row.id) ?? 0) }}
+        >
+          <IconArrowRight className="h-4 w-4" />
+        </button>
+      </RowShell>
+    )
+  }
 
   return (
     <section
@@ -260,17 +277,21 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
                   <ul className="space-y-1.5">
                     {top.blocks.map((b) => (
                       <FamilyCard key={b.key} block={b} today={today} onOpen={onOpen}>
-                        {b.rows.map((row) => (
-                          <TaskItem
-                            key={row.id}
-                            row={row}
-                            today={today}
-                            actions={actions}
-                            onOpen={onOpen}
-                            big={stars.heads.has(row.id)}
-                            star={isStar(row.task) ? 'on' : 'off'}
-                          />
-                        ))}
+                        {b.rows.map((row) =>
+                          row.ghost ? (
+                            ghostRow(row, row.ghost)
+                          ) : (
+                            <TaskItem
+                              key={row.id}
+                              row={row}
+                              today={today}
+                              actions={actions}
+                              onOpen={onOpen}
+                              big={stars.heads.has(row.id)}
+                              star={isStar(row.task) ? 'on' : 'off'}
+                            />
+                          ),
+                        )}
                       </FamilyCard>
                     ))}
                   </ul>

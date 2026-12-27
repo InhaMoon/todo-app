@@ -11,7 +11,7 @@ interface Path {
 
 const n = (v: number) => v.toFixed(1)
 
-/** 달력의 주(data-week) → 그 주의 목표 카드(data-week-card)를 잇는 화살표. 이월 화살표와 같은 모양 */
+/** 달력의 주(data-week) → 그 주의 목표 카드(data-week-card)를 잇는 화살표. */
 export default function WeekArrows({ boxRef }: { boxRef: RefObject<HTMLDivElement | null> }) {
   const [paths, setPaths] = useState<Path[]>([])
   const last = useRef('')

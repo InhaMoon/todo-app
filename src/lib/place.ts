@@ -42,12 +42,12 @@ export function locateDrop({ drag, col, date, tree, box, x, y }: Args): DropPlan
   const task = tree.byId.get(drag.id)
   if (!task) return null
   const same = drag.date === date
-  const free = !drag.ghost && task.status === 'todo'
+  const free = task.status === 'todo'
   if (!same && !free) return null
 
   const b = box.getBoundingClientRect()
   const rectOf = (id: string) => box.querySelector(`[data-row-id="${id}"]`)?.getBoundingClientRect()
-  /** 끄는 항목이 속한 묶음(미완수/이월/완료). 이 안에서만 자리를 옮긴다 */
+  /** 끄는 항목이 속한 묶음(미완수/완료). 이 안에서만 자리를 옮긴다 */
   const rank = same ? (col.rank.get(drag.id) ?? 0) : 0
   const self: ColNode = (same && col.nodes.get(drag.id)) || { id: drag.id, task, ghost: null }
 
@@ -147,8 +147,8 @@ export function locateDrop({ drag, col, date, tree, box, x, y }: Args): DropPlan
     return [Math.min(r?.top ?? Infinity, ...sub.map((e) => e[0])), Math.max(r?.bottom ?? 0, ...sub.map((e) => e[1]))]
   }
 
-  // 흔적·완료 항목과, 상위가 이미 이 칸에 있는 항목은 같은 단계 안에서만 움직인다
-  const home = same ? (col.parent.get(drag.id) ?? null) : parentIn(col.nodes, task, false)
+  // 완료 항목과, 상위가 이미 이 칸에 있는 항목은 같은 단계 안에서만 움직인다
+  const home = same ? (col.parent.get(drag.id) ?? null) : parentIn(col.nodes, task)
   if (!free || (!same && home)) {
     const level = (col.children.get(home) ?? []).filter(
       (n) => !own.has(n.id) && (home !== null || col.rank.get(n.id) === rank),
@@ -241,12 +241,8 @@ export function applyDrop(p: DropPlan, tree: Tree, actions: Actions) {
   )
   for (const n of p.order) {
     const v = sorts.get(n.id)
-    if (v === undefined || (n.id === p.id && !n.ghost)) continue
-    if (n.ghost) {
-      if (p.date) actions.setGhostSort(n.task, p.date, v)
-    } else actions.setSort(n.task, v)
+    if (v !== undefined && n.id !== p.id && !n.ghost) actions.setSort(n.task, v)
   }
-  if (p.order.some((n) => n.id === p.id && n.ghost)) return
 
   const moved = task.scheduled_date !== p.date
   const sort = sorts.get(p.id) ?? endSort()

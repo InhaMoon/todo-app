@@ -5,6 +5,7 @@ import { REC_COLUMNS, doneDate, milestone, rangeOf, tally, type Range, type Rec 
 import { supabase } from '../lib/supabase'
 import type { Scale, Task } from '../lib/types'
 import { IconFlame } from './Icons'
+import WeekCard from './WeekCard'
 
 const RANGES: { id: Range; label: string }[] = [
   { id: 'week', label: '이번 주' },
@@ -61,6 +62,8 @@ export default function StatsView({
   const [failed, setFailed] = useState(false)
   const [day, setDay] = useState<string | null>(null)
   const [bar, setBar] = useState<string | null>(null)
+  /** 펼쳐 본 한 주 요약 */
+  const [weekCard, setWeekCard] = useState<string | null>(null)
 
   useEffect(() => {
     let live = true
@@ -282,7 +285,23 @@ export default function StatsView({
             </span>
           ))}
         </div>
+        <button
+          onClick={() => setWeekCard(addDays(week, -7))}
+          className="mt-3 w-full rounded-lg border border-line py-2.5 text-sm hover:bg-paper"
+        >
+          지난주 요약 보기
+        </button>
       </div>
+      {weekCard && (
+        <WeekCard
+          recs={recs}
+          checkinDates={checkinDates}
+          week={weekCard}
+          today={today}
+          onWeek={setWeekCard}
+          onClose={() => setWeekCard(null)}
+        />
+      )}
     </section>
   )
 }

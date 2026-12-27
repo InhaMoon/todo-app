@@ -5,7 +5,7 @@ import { useRecentDrops } from '../lib/drops'
 import { setDrag } from '../lib/dnd'
 import type { Task } from '../lib/types'
 import UndoDrop from './UndoDrop'
-import { BeforeLabel, RowShell } from './Family'
+import { BeforeLabel, Rolled, RowShell } from './Family'
 import { StarButton } from './Stars'
 import { IconCheck, IconRepeat } from './Icons'
 
@@ -43,7 +43,7 @@ function TaskItem({ row, today, actions, onOpen, star, big }: Props) {
         if (!date) return
         e.dataTransfer.setData('text/plain', task.title)
         e.dataTransfer.effectAllowed = 'move'
-        setDrag({ id: task.id, date, ghost: false })
+        setDrag({ id: task.id, date })
       }}
       onDragEnd={() => setDrag(null)}
       className={`cursor-grab active:cursor-grabbing ${isDone ? 'bg-done!' : ''}`}
@@ -68,6 +68,7 @@ function TaskItem({ row, today, actions, onOpen, star, big }: Props) {
             {task.title}
             {task.repeat_id && <IconRepeat className="ml-1.5 inline h-3.5 w-3.5 align-[-2px] text-sub" />}
           </span>
+          <Rolled task={task} />
           {row.away && (
             <span className="mt-1 inline-block rounded-full bg-accent/10 px-2 py-0.5 text-[11px] font-semibold text-accent">
               하위 {row.away}

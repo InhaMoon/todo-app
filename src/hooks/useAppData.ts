@@ -13,7 +13,6 @@ import {
   apiSaveDayStart,
   apiSaveRepeat,
   apiSaveZone,
-  apiSetGhostSort,
   apiStopRepeat,
   apiUpdateTask,
   apiWelcome,
@@ -22,8 +21,9 @@ import {
   type TaskPatch,
 } from '../lib/actions'
 import { endSort } from '../lib/sort'
+import { joined } from '../lib/joined'
 import { useAutoUpdate } from '../lib/update'
-import type { Repeat, Rule, Scale, Task, TaskEvent } from '../lib/types'
+import type { Repeat, Rule, Scale, Task } from '../lib/types'
 
 export interface NewNode {
   title: string
@@ -70,14 +70,15 @@ export function useAppData(userId: string) {
     }
   })
   const [tasks, setTasks] = useState<Task[]>(cached?.tasks ?? [])
-  const [events, setEvents] = useState<TaskEvent[]>(cached?.events ?? [])
   const [checkinDates, setCheckinDates] = useState<string[]>(cached?.checkins ?? [])
   const [repeats, setRepeats] = useState<Repeat[]>(cached?.repeats ?? [])
   /** 서버에서 한 번이라도 받았는지. 그 전에는 저장해 둔 내용을 보여 준다 */
   const [fresh, setFresh] = useState(false)
   const [error, setError] = useState('')
-  /** 방금 가입해서 처음 들어온 사람 */
-  const [newcomer, setNewcomer] = useState(false)
+  /** 처음 온 사람. 방금 이 화면에서 가입했으면 서버에 묻지 않아도 안다 */
+  const [newcomer, setNewcomer] = useState(joined.now)
+  const hello = useRef<Promise<boolean> | null>(null)
+  const [seed, setSeed] = useState(false)
   const seeded = useRef(false)
 
   const pending = useRef(new Map<string, number>())
@@ -100,28 +101,24 @@ export function useAppData(userId: string) {
   }, [])
 
   const load = useCallback(async () => {
+    // 이 기기에 저장된 내용이 없을 때만 처음인지 묻는다. 목록을 다 받을 때까지 기다리지 않는다
+    if (!cached && !hello.current) {
+      joined.now = false
+      hello.current = apiWelcome(userId).catch(() => false)
+      void hello.current.then((yes) => yes && setNewcomer(true))
+    }
     const started = Date.now()
     loadedAt.current = started
     const cutoff = formatDate(new Date(started - 45 * 86_400_000))
     try {
-      const [s, rows, evs, ck, rp] = await Promise.all([
-        supabase.from('user_settings').select('day_start_hour,tz,welcomed_at').maybeSingle(),
+      const [s, rows, ck, rp] = await Promise.all([
+        supabase.from('user_settings').select('day_start_hour,tz').maybeSingle(),
         // 끝난 할 일은 최근 45일 것만. 단, 상위 계획의 진행률에 쓰이는 하위와 주간 이상 목표는 모두
         fetchAll<Task>((from, to) =>
           supabase
             .from('tasks')
             .select('*')
             .or(`status.eq.todo,updated_at.gte.${cutoff},scale.neq.day,and(status.eq.done,parent_id.not.is.null)`)
-            .order('id')
-            .range(from, to),
-        ),
-        fetchAll<TaskEvent>((from, to) =>
-          supabase
-            .from('task_events')
-            .select('id,task_id,type,from_date,to_date,event_date,from_sort')
-            .in('type', ['rollover', 'edit'])
-            .gte('event_date', cutoff)
-            .order('created_at')
             .order('id')
             .range(from, to),
         ),
@@ -134,13 +131,12 @@ export function useAppData(userId: string) {
       // 받는 사이에 바꾼 항목은 응답이 더 오래된 내용이므로 화면의 것을 유지한다
       const mine = new Set(pending.current.keys())
       for (const [id, at] of savedAt.current) if (at >= started) mine.add(id)
-      const saved = s.data as { day_start_hour: number; tz: string; welcomed_at: string | null } | null
+      const saved = s.data as { day_start_hour: number; tz: string } | null
       const hour = saved?.day_start_hour
       const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
       if (saved && zone && saved.tz !== zone) apiSaveZone(userId, zone).catch(() => {})
       if (hour !== undefined && !mine.has('settings')) setDayStartHour(hour)
       setTasks((prev) => [...rows.filter((t) => !mine.has(t.id)), ...prev.filter((t) => mine.has(t.id))])
-      setEvents((prev) => [...evs.filter((e) => !mine.has(e.task_id)), ...prev.filter((e) => mine.has(e.task_id))])
       setRepeats((prev) => {
         const kept = prev.filter((r) => mine.has(`repeat-${r.id}`))
         return [...((rp.data ?? []) as Repeat[]).filter((r) => !mine.has(`repeat-${r.id}`)), ...kept]
@@ -149,7 +145,8 @@ export function useAppData(userId: string) {
       setCheckinDates((prev) => [...prev.filter((x) => mine.has(`checkin-${x}`) && !dates.includes(x)), ...dates])
       setError((e) => (e === OFFLINE ? '' : e))
       setFresh(true)
-      if (saved && !saved.welcomed_at && (await apiWelcome(userId)) && rows.length === 0) setNewcomer(true)
+      // 연습용 할 일은 받아 온 목록과 섞이지 않게 처음 불러온 뒤에 넣는다
+      if (rows.length === 0 && (await hello.current)) setSeed(true)
       // 되돌릴 시간이 지났는데 앱을 닫아서 남은 삭제 항목을 마저 지운다
       for (const t of rows)
         if (t.deleted_at && started - Date.parse(t.deleted_at) > PURGE_MS && !mine.has(t.id))
@@ -159,16 +156,13 @@ export function useAppData(userId: string) {
         e instanceof OfflineError ? OFFLINE : `불러오지 못했습니다: ${e instanceof Error ? e.message : String(e)}`,
       )
     }
-  }, [userId])
+  }, [userId, cached])
 
   useEffect(() => {
     if (!fresh) return
-    const id = setTimeout(
-      () => writeCache(userId, { tasks, events, checkins: checkinDates, dayStartHour, repeats }),
-      500,
-    )
+    const id = setTimeout(() => writeCache(userId, { tasks, checkins: checkinDates, dayStartHour, repeats }), 500)
     return () => clearTimeout(id)
-  }, [fresh, userId, tasks, events, checkinDates, dayStartHour, repeats])
+  }, [fresh, userId, tasks, checkinDates, dayStartHour, repeats])
 
   useEffect(() => {
     const id = setTimeout(() => void load(), 0)
@@ -197,19 +191,6 @@ export function useAppData(userId: string) {
           const next = prev.slice()
           next[i] = row
           return next
-        })
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'task_events' }, (p) => {
-        if (p.eventType === 'DELETE') {
-          const id = (p.old as { id?: string }).id
-          if (id) setEvents((prev) => (prev.some((e) => e.id === id) ? prev.filter((e) => e.id !== id) : prev))
-          return
-        }
-        const row = p.new as unknown as TaskEvent
-        if (!row.from_date || !row.to_date || (pending.current.get(row.task_id) ?? 0) > 0) return
-        setEvents((prev) => {
-          const i = prev.findIndex((e) => e.id === row.id)
-          return i < 0 ? [...prev, row] : prev.map((e, k) => (k === i ? row : e))
         })
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'checkins' }, () => {
@@ -367,12 +348,6 @@ export function useAppData(userId: string) {
       enqueue(task.id, () => apiUpdateTask(task.id, { sort_order: n }))
     }
 
-    /** 이월 흔적의 순서 변경 */
-    const setGhostSort = (task: Task, from: string, n: number) => {
-      setEvents((prev) => prev.map((e) => (e.task_id === task.id && e.from_date === from ? { ...e, from_sort: n } : e)))
-      enqueue(task.id, () => apiSetGhostSort(task.id, from, n))
-    }
-
     /** 기간/날짜 이동. to=null 이면 백로그(일 단위만). 현재 기간 이하에서 앞으로 미루면 이월 +1. eventId = 남길 기록의 id */
     const moveTask = (
       task: Task,
@@ -384,7 +359,6 @@ export function useAppData(userId: string) {
       const from = taskPeriod(task)
       const cur = periodKeyOf(task.scale, today)
       const isRollover = task.scale !== 'life' && to !== null && from !== null && from <= cur && to > from
-      const isDayMove = task.scale === 'day' && from !== null && to !== null && from !== to
       const patch: TaskPatch = {
         ...periodPatch(task.scale, to),
         ...(isRollover ? { rollover_count: task.rollover_count + 1 } : {}),
@@ -392,18 +366,6 @@ export function useAppData(userId: string) {
       }
       patchLocal(task.id, patch)
       const type = isRollover ? 'rollover' : to === null ? 'backlog' : 'edit'
-      if (isDayMove) {
-        const ev: TaskEvent = {
-          id: eventId,
-          task_id: task.id,
-          type: isRollover ? 'rollover' : 'edit',
-          from_date: from,
-          to_date: to,
-          event_date: today,
-          from_sort: task.sort_order,
-        }
-        setEvents((prev) => [...prev, ev])
-      }
       enqueue(task.id, async () => {
         await apiUpdateTask(task.id, patch)
         await apiLogEvent(task.id, type, today, reason, from, to, task.sort_order, eventId)
@@ -413,7 +375,6 @@ export function useAppData(userId: string) {
     /** 방금 한 이동을 없던 일로 한다. was = 옮기기 전 모습 */
     const undoMove = (was: Task, patch: TaskPatch, eventId: string | null) => {
       patchLocal(was.id, patch)
-      if (eventId) setEvents((prev) => prev.filter((e) => e.id !== eventId))
       enqueue(was.id, async () => {
         await apiUpdateTask(was.id, patch)
         if (eventId) await apiDeleteEvent(eventId)
@@ -480,7 +441,6 @@ export function useAppData(userId: string) {
           ]
         }),
       )
-      setEvents((prev) => prev.filter((e) => e.task_id !== id))
       enqueue(id, () => apiDeleteTask(id))
     }
 
@@ -542,7 +502,6 @@ export function useAppData(userId: string) {
       toggleDone,
       renameTask,
       setSort,
-      setGhostSort,
       moveTask,
       undoMove,
       setPeriod,
@@ -563,12 +522,11 @@ export function useAppData(userId: string) {
     }
   }, [userId, today, enqueue, patchLocal, load])
 
-  // 연습용 할 일은 받아 온 목록과 섞이지 않게 처음 불러온 뒤에 넣는다
   useEffect(() => {
-    if (!newcomer || seeded.current) return
+    if (!seed || seeded.current) return
     seeded.current = true
     SAMPLES.forEach((title, i) => actions.addNode({ title, scale: 'day', key: today, sort_order: i }))
-  }, [newcomer, actions, today])
+  }, [seed, actions, today])
 
   const clearError = useCallback(() => setError(''), [])
 
@@ -576,7 +534,6 @@ export function useAppData(userId: string) {
     today,
     dayStartHour,
     tasks,
-    events,
     checkinDates,
     repeats,
     ready: fresh || cached !== null,

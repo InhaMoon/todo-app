@@ -1,8 +1,7 @@
-import type { Repeat, Task, TaskEvent } from './types'
+import type { Repeat, Task } from './types'
 
 export interface Snapshot {
   tasks: Task[]
-  events: TaskEvent[]
   checkins: string[]
   dayStartHour: number
   repeats?: Repeat[]
@@ -14,7 +13,7 @@ const PREFIX = 'cache:'
 export function readCache(userId: string): Snapshot | null {
   try {
     const s = JSON.parse(localStorage.getItem(PREFIX + userId) ?? 'null') as Snapshot | null
-    return s && Array.isArray(s.tasks) && Array.isArray(s.events) && Array.isArray(s.checkins) ? s : null
+    return s && Array.isArray(s.tasks) && Array.isArray(s.checkins) ? s : null
   } catch {
     return null
   }

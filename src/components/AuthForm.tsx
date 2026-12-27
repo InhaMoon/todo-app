@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import Logo from './Logo'
+import { joined } from '../lib/joined'
 import { sendReset } from '../lib/password'
 import { recovery, supabase } from '../lib/supabase'
 
@@ -50,7 +51,9 @@ export default function AuthForm() {
       const { error } = await supabase.auth.signInWithPassword({ email, password })
       if (error) setMsg(MESSAGES[error.message] ?? error.message)
     } else {
+      joined.now = true
       const { data, error } = await supabase.auth.signUp({ email, password })
+      if (error || !data.session) joined.now = false
       if (error) setMsg(MESSAGES[error.message] ?? error.message)
       else if (!data.session) setMsg('가입 완료. 이메일 인증이 켜져 있으면 메일의 링크를 확인하세요.')
     }

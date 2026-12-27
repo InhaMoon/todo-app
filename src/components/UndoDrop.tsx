@@ -1,3 +1,4 @@
+import { daysBetween, monthDay, relativeShort } from '../lib/dates'
 import { UNDO_MS, useRecentDrops } from '../lib/drops'
 import type { Task } from '../lib/types'
 
@@ -38,7 +39,9 @@ export default function UndoDrop({ task }: { task: Task }) {
 }
 
 /** 다른 날짜로 옮긴 항목이 있던 자리에 잠시 남는 실행 취소 */
-export function UndoMove({ task, to }: { task: Task; to: string }) {
+export function UndoMove({ task, to, today }: { task: Task; to: string | null; today: string }) {
   const { undoMove } = useRecentDrops()
-  return <UndoRow title={task.title} note={`${to} 옮김`} onUndo={() => undoMove(task.id)} />
+  const near = to && Math.abs(daysBetween(today, to)) <= 1
+  const where = !to ? '대기로' : `${near ? relativeShort(to, today) : monthDay(to)}로`
+  return <UndoRow title={task.title} note={`${where} 옮김`} onUndo={() => undoMove(task.id)} />
 }

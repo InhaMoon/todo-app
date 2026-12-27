@@ -20,7 +20,7 @@ export default function StreakCard({ streak: s, checkinDates, today, onOpen }: P
       onClick={onOpen}
       aria-haspopup="dialog"
       aria-label={`연속 출석 ${s.streak}일, ${s.checkedToday ? '오늘 출석함' : '오늘 출석 전'}. 눌러서 통계 보기`}
-      className={`flex items-center gap-1.5 rounded-2xl border px-2 py-1.5 transition-colors md:gap-3 md:px-3 ${
+      className={`flex items-center gap-1 rounded-2xl border px-1.5 py-1.5 transition-colors md:gap-3 md:px-3 ${
         lit ? 'border-blaze bg-blaze text-on-blaze' : 'border-line bg-card hover:border-flame'
       }`}
     >

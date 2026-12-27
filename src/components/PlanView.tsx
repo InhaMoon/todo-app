@@ -119,7 +119,7 @@ export default function PlanView({ tasks, tree, stats, today, actions, onOpen, o
 
   const dragged = () => {
     const d = getDrag()
-    const t = d && !d.ghost ? tree.byId.get(d.id) : undefined
+    const t = d ? tree.byId.get(d.id) : undefined
     return d?.plan || t?.status === 'todo' ? t : undefined
   }
   /** 다른 탭에서 끌고 온 할 일은 놓은 칸의 계획으로 바뀐다 */

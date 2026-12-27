@@ -32,7 +32,7 @@ export function useTabDrag<T extends string>(tab: T, open: (k: T) => void) {
   const target = (k: T) => ({
     onDragOver: (e: DragEvent) => {
       const g = getDrag()
-      if (!g || g.ghost || g.plan) return
+      if (!g || g.plan) return
       e.preventDefault()
       e.dataTransfer.dropEffect = 'move'
       if (over === k) return

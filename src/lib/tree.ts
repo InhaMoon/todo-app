@@ -21,13 +21,6 @@ export const SCALE_LABEL: Record<Scale, string> = {
   year: '년',
   life: '인생',
 }
-export const LOWER_SCALE: Record<Scale, Scale> = {
-  life: 'year',
-  year: 'month',
-  month: 'week',
-  week: 'day',
-  day: 'day',
-}
 export const DEFAULT_STAGES = ['청년기', '장년기', '노년기']
 
 export function taskPeriod(t: Task): string | null {
@@ -91,13 +84,22 @@ export function periodLabel(scale: Scale, key: string, today: string): { main: s
     const t = parseDate(today)
     const diff = (d.getFullYear() - t.getFullYear()) * 12 + d.getMonth() - t.getMonth()
     const rel =
-      diff === 0 ? '이번 달' : diff === 1 ? '다음 달' : diff === -1 ? '지난달' : diff > 0 ? `${diff}개월 후` : `${-diff}개월 전`
+      diff === 0
+        ? '이번 달'
+        : diff === 1
+          ? '다음 달'
+          : diff === -1
+            ? '지난달'
+            : diff > 0
+              ? `${diff}개월 후`
+              : `${-diff}개월 전`
     return { main: `${d.getFullYear()}년 ${d.getMonth() + 1}월`, rel }
   }
   if (scale === 'year') {
     const y = parseDate(key).getFullYear()
     const diff = y - parseDate(today).getFullYear()
-    const rel = diff === 0 ? '올해' : diff === 1 ? '내년' : diff === -1 ? '작년' : diff > 0 ? `${diff}년 후` : `${-diff}년 전`
+    const rel =
+      diff === 0 ? '올해' : diff === 1 ? '내년' : diff === -1 ? '작년' : diff > 0 ? `${diff}년 후` : `${-diff}년 전`
     return { main: `${y}년`, rel }
   }
   if (scale === 'day') return { main: monthDay(key), rel: `${daysBetween(today, key)}일` }
@@ -187,9 +189,7 @@ export function defaultKey(scale: Scale, parent: Task | undefined, today: string
   const pk = parent ? taskPeriod(parent) : null
   if (scale === 'week') {
     if (parent?.scale === 'month' && pk) {
-      return monthStart(weekStart(today)) === pk || monthStart(today) === pk
-        ? weekStart(today)
-        : weekStart(pk)
+      return monthStart(weekStart(today)) === pk || monthStart(today) === pk ? weekStart(today) : weekStart(pk)
     }
     if (parent?.scale === 'week' && pk) return pk
     return weekStart(today)

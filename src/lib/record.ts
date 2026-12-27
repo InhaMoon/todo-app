@@ -1,4 +1,5 @@
-import { addDays, formatDate, monthStart, weekStart, yearStart } from './dates'
+import { STAR_MAX } from './star'
+import { addDays, daysBetween, formatDate, monthStart, weekStart, yearStart } from './dates'
 import { shiftKey, taskPeriod } from './tree'
 import type { Scale, Task } from './types'
 
@@ -16,9 +17,10 @@ export type Rec = Pick<
   | 'completed_at'
   | 'rollover_count'
   | 'deleted_at'
+  | 'star_on'
 >
 export const REC_COLUMNS =
-  'id,scale,status,scheduled_date,target_week,target_month,target_year,life_stage,completed_at,rollover_count,deleted_at'
+  'id,scale,status,scheduled_date,target_week,target_month,target_year,life_stage,completed_at,rollover_count,deleted_at,star_on'
 
 export type Range = 'week' | 'month' | 'year' | 'all'
 
@@ -54,6 +56,39 @@ export function tally(recs: Rec[], scale: Scale, [from, to]: [string, string], t
 /** 해낸 날: 할 일이 놓인 날짜, 없으면 완료를 누른 날 */
 export const doneDate = (t: Rec): string | null =>
   t.status !== 'done' ? null : (t.scheduled_date ?? (t.completed_at ? formatDate(new Date(t.completed_at)) : null))
+
+/** 일요일 week 에 시작하는 한 주의 요약 */
+export function weekSummary(recs: Rec[], checkins: string[], week: string) {
+  const end = addDays(week, 6)
+  const before = addDays(week, -7)
+  const days = Array<number>(7).fill(0)
+  const stars = new Map<string, number>()
+  const goals = { done: 0, total: 0 }
+  let prev = 0
+  for (const t of recs) {
+    if (t.status === 'dropped') continue
+    if (t.scale === 'week' && t.target_week === week) {
+      goals.total++
+      if (t.status === 'done') goals.done++
+    }
+    const d = t.scale === 'day' ? doneDate(t) : null
+    if (!d || d < before || d > end) continue
+    if (d < week) {
+      prev++
+      continue
+    }
+    days[daysBetween(week, d)]++
+    if (t.star_on === d) stars.set(d, (stars.get(d) ?? 0) + 1)
+  }
+  return {
+    days,
+    done: days.reduce((a, b) => a + b, 0),
+    prev,
+    goals,
+    attended: checkins.filter((d) => d >= week && d <= end).length,
+    top: [...stars.values()].filter((n) => n >= STAR_MAX).length,
+  }
+}
 
 const STEPS = [10, 30, 50, 100, 200, 300, 500, 700, 1000]
 

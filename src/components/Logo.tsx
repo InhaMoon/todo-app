@@ -39,12 +39,12 @@ export function DominoIcon({ className }: { className?: string }) {
 
 export default function Logo() {
   return (
-    <span className="flex items-center gap-1.5 md:gap-2.5" aria-label="ToDomino">
+    <span className="ml-1 flex items-center gap-1 md:ml-6 md:gap-2.5" aria-label="ToDomino">
       <span className="flex items-baseline leading-none" aria-hidden>
         <span className="text-[27px] font-extrabold tracking-tight max-[359px]:text-[22px] md:text-[42px]">ToDo</span>
         <span className="text-[15px] font-semibold text-accent max-[359px]:text-xs md:text-[21px]">mino</span>
       </span>
-      <DominoIcon className="h-6 shrink-0 max-[389px]:hidden md:h-9" />
+      <DominoIcon className="h-5 shrink-0 max-[389px]:hidden md:h-9" />
     </span>
   )
 }

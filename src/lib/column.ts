@@ -1,18 +1,17 @@
 import { chainOrder, chainRoots } from './chain'
 import type { Tree } from './tree'
-import type { Task, TaskEvent } from './types'
+import type { Task } from './types'
 
 /** 날짜 칸의 크기와 모양 (빈 자리 표시도 같은 크기) */
 export const COLUMN_BOX =
   'flex h-full min-w-0 w-[84vw] shrink-0 snap-center flex-col rounded-2xl border p-3 transition-colors md:w-[min(512px,84vw)]'
 
+/** 방금 다른 곳으로 옮겨서 아직 되돌릴 수 있는 할 일. 원래 자리에 잠시 남는다 */
 export interface Ghost {
   task: Task
   /** 옮겨 간 날짜. 대기로 갔으면 null */
   to: string | null
-  sort: number | null
-  /** 방금 옮겨서 아직 되돌릴 수 있음. 원래 자리에 그대로 보여 준다 */
-  undo?: boolean
+  sort: number
 }
 
 export interface ColNode {
@@ -36,8 +35,8 @@ export interface Row extends ColNode {
   away: string
 }
 
-/** 칸 안의 묶음 순서: 미완수 → 이미 이월 → 완료. 하위 계획끼리는 나누지 않고 놓은 순서를 지킨다 */
-export type Rank = 0 | 1 | 2
+/** 칸 안의 묶음 순서: 미완수 → 완료. 하위 계획끼리는 나누지 않고 놓은 순서를 지킨다 */
+export type Rank = 0 | 1
 
 export interface Block {
   key: string
@@ -55,21 +54,15 @@ export interface Column {
   blocks: Block[]
 }
 
-const LAST = Number.MAX_SAFE_INTEGER
-
-/** 이미 떠난 자리에 남은 흔적인지. 아직 되돌릴 수 있는 것은 제자리에 있는 것으로 본다 */
-const left = (n: ColNode) => !!n.ghost && !n.ghost.undo
-
-export const nodeSort = (n: ColNode) => (n.ghost ? (n.ghost.sort ?? LAST) : n.task.sort_order)
+export const nodeSort = (n: ColNode) => n.ghost?.sort ?? n.task.sort_order
 
 const byNode = (a: ColNode, b: ColNode) =>
   nodeSort(a) - nodeSort(b) || a.task.created_at.localeCompare(b.task.created_at)
 
-/** 같은 칸 안에서 붙을 상위 항목. 실제 항목은 상위의 "흔적" 아래에는 붙지 않는다 */
-export function parentIn(nodes: Map<string, ColNode>, task: Task, ghost: boolean): string | null {
+/** 같은 칸 안에서 붙을 상위 항목 */
+export function parentIn(nodes: Map<string, ColNode>, task: Task): string | null {
   const p = task.parent_id ? nodes.get(task.parent_id) : undefined
-  if (!p || p.id === task.id || (left(p) && !ghost)) return null
-  return p.id
+  return p && p.id !== task.id ? p.id : null
 }
 
 /** 다른 칸에 남아 있는 하위 계획 수를 짧게 */
@@ -95,7 +88,7 @@ export function buildColumn(tasks: Task[], ghosts: Ghost[], tree: Tree): Column 
 
   const parent = new Map<string, string | null>()
   for (const n of nodes.values()) {
-    let pid = parentIn(nodes, n.task, n.ghost !== null)
+    let pid = parentIn(nodes, n.task)
     const seen = new Set([n.id])
     for (let cur = pid; cur; cur = parent.get(cur) ?? null) {
       if (seen.has(cur)) {
@@ -120,7 +113,7 @@ export function buildColumn(tasks: Task[], ghosts: Ghost[], tree: Tree): Column 
     const known = rank.get(n.id)
     if (known !== undefined) return known
     const kids = (children.get(n.id) ?? []).map(rankOf)
-    const own: Rank = left(n) ? 1 : n.task.status === 'done' ? 2 : 0
+    const own: Rank = n.task.status === 'done' ? 1 : 0
     const v = kids.includes(0) ? 0 : own
     rank.set(n.id, v)
     return v
@@ -129,7 +122,7 @@ export function buildColumn(tasks: Task[], ghosts: Ghost[], tree: Tree): Column 
 
   const prevOf = (n: ColNode) => {
     const p = n.task.after_id ? nodes.get(n.task.after_id) : undefined
-    return p && left(p) === left(n) && p.task.parent_id === n.task.parent_id ? p.id : null
+    return p && p.task.parent_id === n.task.parent_id ? p.id : null
   }
   // 연속 계획도 한 묶음이다. 전부 끝나야 함께 완료로 내려간다
   const heads = children.get(null) ?? []
@@ -137,7 +130,7 @@ export function buildColumn(tasks: Task[], ghosts: Ghost[], tree: Tree): Column 
   const low = new Map<string, Rank>()
   for (const n of heads) {
     const r = roots.get(n.id) ?? n.id
-    low.set(r, Math.min(low.get(r) ?? 2, rankOf(n)) as Rank)
+    low.set(r, Math.min(low.get(r) ?? 1, rankOf(n)) as Rank)
   }
   for (const n of heads) rank.set(n.id, low.get(roots.get(n.id) ?? n.id) ?? 0)
   for (const [k, a] of children) {
@@ -189,38 +182,4 @@ export function buildColumn(tasks: Task[], ghosts: Ghost[], tree: Tree): Column 
     else merged.push({ ...b })
   }
   return { nodes, parent, children, rank, blocks: merged }
-}
-
-/** 항목 하나의 이동 이력 → 뒤로 미룬 자리와 다음 날짜. 앞당긴 이동은 흔적을 남기지 않고, 되돌아온 구간은 지운다 */
-export function movePath(
-  events: TaskEvent[],
-  current: string | null,
-): { from: string; to: string; sort: number | null }[] {
-  let path: { at: string; to: string | null; sort: number | null }[] = []
-  const pull = (to: string) => {
-    path = path.filter((p) => p.at < to)
-    if (path.length) path[path.length - 1].to = to
-    path.push({ at: to, to: null, sort: null })
-  }
-  for (const e of events) {
-    if (!e.from_date || !e.to_date || e.from_date === e.to_date) continue
-    if (e.to_date < e.from_date) {
-      pull(e.to_date)
-      continue
-    }
-    const i = path.findIndex((p) => p.at === e.from_date)
-    if (i >= 0) path = path.slice(0, i + 1)
-    else path.push({ at: e.from_date, to: null, sort: null })
-    const cur = path[path.length - 1]
-    cur.to = e.to_date
-    cur.sort = e.from_sort ?? null
-    const j = path.findIndex((p) => p.at === e.to_date)
-    if (j >= 0) {
-      path = path.slice(0, j + 1)
-      path[j].to = null
-    } else path.push({ at: e.to_date, to: null, sort: null })
-  }
-  // 상세창에서 날짜를 직접 앞당긴 경우
-  if (current && path.length && current < path[path.length - 1].at) pull(current)
-  return path.flatMap((p) => (p.to && p.at !== current ? [{ from: p.at, to: p.to, sort: p.sort }] : []))
 }

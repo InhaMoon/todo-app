@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Actions } from '../hooks/useAppData'
-import { LOWER_SCALE, SCALES, SCALE_LABEL, SCALE_RANK, defaultKey, nextChildMeta, type Tree } from '../lib/tree'
+import { SCALES, SCALE_RANK, defaultKey, nextChildMeta, type Tree } from '../lib/tree'
 import type { Scale, Task } from '../lib/types'
 
 interface Props {
@@ -22,10 +22,11 @@ const CHILD_LABEL: Record<Scale, string> = {
 
 /** 상위 계획 아래에 하위 계획을 바로 추가하는 한 줄 입력 */
 export default function AddChild({ parent, tree, today, actions, autoFocus, onClose }: Props) {
-  const choices = SCALES.filter((s) =>
-    parent.scale === 'day' ? s === 'day' : SCALE_RANK[s] < SCALE_RANK[parent.scale],
-  )
-  const [scale, setScale] = useState<Scale>(LOWER_SCALE[parent.scale])
+  // 목표 아래에는 같은 기간의 하위 목표가 먼저다. 날짜가 있는 할 일은 목표를 달력 날짜에 놓아 만든다
+  const choices = SCALES.filter((s) => (parent.scale === 'day' ? s === 'day' : s !== 'day'))
+    .filter((s) => SCALE_RANK[s] <= SCALE_RANK[parent.scale])
+    .reverse()
+  const [scale, setScale] = useState<Scale>(parent.scale)
   const [title, setTitle] = useState('')
 
   function submit(e: React.FormEvent) {
@@ -55,7 +56,7 @@ export default function AddChild({ parent, tree, today, actions, autoFocus, onCl
                 scale === s ? 'bg-accent text-on-accent' : 'border border-line bg-card text-sub'
               }`}
             >
-              {s === 'day' ? '할 일' : `${SCALE_LABEL[s]}간 계획`}
+              {CHILD_LABEL[s]}
             </button>
           ))}
         </div>

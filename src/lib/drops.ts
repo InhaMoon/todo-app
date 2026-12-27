@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react'
+import type { Ghost } from './column'
 import type { Task } from './types'
 
 /** 포기·삭제·날짜 이동을 그 자리에서 되돌릴 수 있는 시간 */
@@ -29,5 +30,13 @@ export const RecentDropsContext = createContext<RecentDrops>({
 })
 export const useRecentDrops = () => useContext(RecentDropsContext)
 
-/** 원래 묶음 안의 제자리에 보이도록 옮기기 전 연결로 되돌린 모습 */
-export const wasAt = (t: Task, was: Task): Task => ({ ...t, parent_id: was.parent_id, after_id: was.after_id })
+/** 이 날짜(null = 대기)를 방금 떠난 할 일들. 원래 묶음 안의 제자리에 보이도록 연결은 옮기기 전으로 되돌린다 */
+export function leftFrom(moves: RecentDrops['moves'], byId: Map<string, Task>, from: string | null): Ghost[] {
+  return [...moves].flatMap(([id, { was }]) => {
+    const t = byId.get(id)
+    if (!t || t.scale !== 'day' || t.status === 'dropped') return []
+    if (was.scheduled_date !== from || t.scheduled_date === from) return []
+    const task = { ...t, parent_id: was.parent_id, after_id: was.after_id }
+    return [{ task, to: t.scheduled_date, sort: was.sort_order }]
+  })
+}

@@ -87,10 +87,6 @@ export async function apiLogEvent(
   if (r.error?.code !== DUPLICATE) check(r)
 }
 
-export async function apiSetGhostSort(taskId: string, from: string, sort: number) {
-  check(await supabase.from('task_events').update({ from_sort: sort }).eq('task_id', taskId).eq('from_date', from))
-}
-
 export async function apiCheckIn(date: string) {
   const r = await supabase.from('checkins').insert({ date, kind: 'done' })
   if (r.error?.code !== DUPLICATE) check(r)
@@ -123,6 +119,18 @@ export async function apiWelcome(userId: string): Promise<boolean> {
     .update({ welcomed_at: new Date().toISOString() })
     .eq('user_id', userId)
     .is('welcomed_at', null)
+    .select('user_id')
+  check(r)
+  return (r.data?.length ?? 0) > 0
+}
+
+/** sunday 에 시작하는 주에 지난주 카드를 아직 안 봤으면 true. 기기가 여럿이어도 한 곳에서만 true 가 된다 */
+export async function apiWeekSeen(userId: string, sunday: string): Promise<boolean> {
+  const r = await supabase
+    .from('user_settings')
+    .update({ week_seen: sunday })
+    .eq('user_id', userId)
+    .or(`week_seen.is.null,week_seen.lt.${sunday}`)
     .select('user_id')
   check(r)
   return (r.data?.length ?? 0) > 0

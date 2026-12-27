@@ -37,14 +37,3 @@ export interface Repeat {
 }
 
 export type Rule = Pick<Repeat, 'days' | 'month_day'>
-
-export interface TaskEvent {
-  id: string
-  task_id: string
-  type: string
-  from_date: string | null
-  to_date: string | null
-  event_date: string
-  /** 출발 칸에서의 순서 (이월 흔적 정렬용) */
-  from_sort: number | null
-}

@@ -461,41 +461,6 @@ const Detail = () => (
     />
   </>
 )
-const Trace = () => (
-  <>
-    <Col x={6} title="어제" />
-    <Col x={146} title="오늘" on />
-    <Mv
-      k={[
-        [0, { x: 14, y: 40, o: 0 }],
-        [36, {}],
-        [40, { o: 1 }],
-      ]}
-      className="flex h-6 w-[112px] items-center rounded-lg border border-dashed border-warn/60 px-2 text-[11px] text-sub"
-    >
-      보고서
-    </Mv>
-    <Row
-      w={112}
-      k={[
-        [0, { x: 14, y: 40 }],
-        [24, {}],
-        [48, { x: 154, y: 64 }],
-      ]}
-    >
-      보고서
-    </Row>
-    <Mv
-      k={[
-        [0, { x: 126, y: 52, w: 0, r: 40 }],
-        [48, {}],
-        [60, { w: 34 }],
-      ]}
-      className="z-10 h-0.5 rounded bg-warn"
-      style={{ transformOrigin: '0 50%' }}
-    />
-  </>
-)
 const Swipe = () => (
   <>
     <Mv
@@ -1042,13 +1007,16 @@ const PAGES: { name: string; items: Item[] }[] = [
     items: [
       ['하위 계획', '다른 할 일의 왼쪽 절반에 놓습니다.', Nest],
       ['이어서 하기', '오른쪽 절반에 놓으면 순서가 묶입니다. 풀 때는 앞 할 일의 오른쪽이나 묶음 밖에 놓습니다.', Link],
-      ['이월 화살표', '미룬 할 일은 옮겨 간 자리가 선으로 남습니다.', Trace],
     ],
   },
   {
     name: '장기계획',
     items: [
-      ['목표 적기', '주 옆의 +로 주간 목표를, 위 칸에 월간과 연간 목표를 적습니다.', Goal],
+      [
+        '목표 적기',
+        '주 옆의 +로 주간 목표를, 위 칸에 월간과 연간 목표를 적습니다. 목표를 눌러 하위를 누르면 그 아래에 하위 목표가 생깁니다.',
+        Goal,
+      ],
       ['목표를 할 일로', '목표를 달력 날짜에 놓으면 그날 할 일이 됩니다.', Plant],
       ['반복', '이름을 눌러 요일이나 날짜를 고르면 알아서 생깁니다.', Again],
     ],
@@ -1064,7 +1032,7 @@ const PAGES: { name: string; items: Item[] }[] = [
   {
     name: '그 밖',
     items: [
-      ['통계와 보호권', '위의 연속 출석을 누르면 열립니다.', Stat],
+      ['통계와 보호권', '위의 연속 출석을 누르면 열립니다. 일요일에는 지난주 요약이 한 번 뜹니다.', Stat],
       ['설정', '테마, 효과음, 하루 시작 시각, 비밀번호를 바꿉니다.', Conf],
       ['안드로이드 위젯', '홈 화면에서 바로 완료합니다. 설정에서 앱을 받습니다.', Phone],
     ],
@@ -1136,9 +1104,7 @@ export default function Guide({
           )}
         </div>
         {first && at === 0 && (
-          <p className="border-b border-line bg-accent/10 px-4 py-2 text-sm">
-            <b>환영합니다!</b> {PAGES.length}쪽을 넘겨 보면 연습용 할 일 3개가 기다립니다.
-          </p>
+          <p className="border-b border-line bg-accent/10 px-4 py-2 text-sm font-bold">환영합니다!</p>
         )}
         <ul key={at} className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
           {PAGES[at].items.map(([title, text, Scene]) => (

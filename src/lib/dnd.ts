@@ -2,7 +2,6 @@ export interface DragInfo {
   id: string
   /** 끌기 시작한 칸의 날짜 */
   date: string | null
-  ghost: boolean
   /** 계획 탭에서 끌기 시작한 항목 */
   plan?: boolean
 }

@@ -9,7 +9,7 @@ import type { Task } from '../lib/types'
 import AddChild from './AddChild'
 import UndoDrop from './UndoDrop'
 import { DropZones } from './DropHint'
-import { BeforeLabel } from './Family'
+import { BeforeLabel, Rolled } from './Family'
 import LinkArrow from './LinkConnector'
 import { IconArrowRight, IconCheck, IconChevronDown, IconPlus, IconTarget } from './Icons'
 
@@ -66,7 +66,7 @@ function PlanRow({ node, ctx, before, blocked }: { node: Task; ctx: PlanCtx; bef
           e.stopPropagation()
           e.dataTransfer.setData('text/plain', node.title)
           e.dataTransfer.effectAllowed = 'move'
-          setDrag({ id: node.id, date: null, ghost: false, plan: true })
+          setDrag({ id: node.id, date: null, plan: true })
         }}
         onDragEnd={() => setDrag(null)}
         onDragOver={(e) => ctx.over(e, node)}
@@ -117,6 +117,7 @@ function PlanRow({ node, ctx, before, blocked }: { node: Task; ctx: PlanCtx; bef
               </span>
             )}
           </span>
+          <Rolled task={node} />
           {before && <BeforeLabel task={before} today={today} />}
           {!isDay && s && s.total > 1 && (
             <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-line">

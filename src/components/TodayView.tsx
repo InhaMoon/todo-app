@@ -1,18 +1,16 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Actions } from '../hooks/useAppData'
 import { addDays, dateRange, daysBetween, monthDay, relativeShort, weekdayKo } from '../lib/dates'
-import { movePath, type Ghost } from '../lib/column'
-import { TONE_COUNT } from '../lib/tones'
+import { type Ghost } from '../lib/column'
 import type { Stat, Tree } from '../lib/tree'
-import type { Task, TaskEvent } from '../lib/types'
+import type { Task } from '../lib/types'
 import DayColumn from './DayColumn'
 import { COLUMN_BOX } from '../lib/column'
 import { getDrag, setDrag } from '../lib/dnd'
 import { useGlide } from '../hooks/useGlide'
 import { useDragPaging } from '../hooks/useDragPaging'
-import { useRecentDrops, wasAt } from '../lib/drops'
+import { leftFrom, useRecentDrops } from '../lib/drops'
 import GoalsStrip from './GoalsStrip'
-import RolloverArrows, { type RolloverLink } from './RolloverArrows'
 import { IconChevronLeft, IconChevronRight } from './Icons'
 
 const EMPTY_TASKS: Task[] = []
@@ -30,7 +28,6 @@ const DAY_TONE: Record<string, string> = { 일: 'text-danger', 토: 'text-sat' }
 
 interface Props {
   tasks: Task[]
-  events: TaskEvent[]
   tree: Tree
   stats: Map<string, Stat>
   today: string
@@ -43,18 +40,7 @@ interface Props {
 }
 
 /** 날짜별 칼럼을 좌우로 넘기는 플래너 */
-export default function TodayView({
-  tasks,
-  events,
-  tree,
-  stats,
-  today,
-  start,
-  actions,
-  onOpen,
-  onPlan,
-  onGuide,
-}: Props) {
+export default function TodayView({ tasks, tree, stats, today, start, actions, onOpen, onPlan, onGuide }: Props) {
   // 2주보다 먼 날짜에 할 일이 있으면 거기까지 넘길 수 있게 늘린다
   const lastDay = useMemo(() => {
     const limit = addDays(today, MAX_AHEAD)
@@ -73,9 +59,8 @@ export default function TodayView({
       if (d && d < first) first = d < limit ? limit : d
     }
     for (const t of tasks) if (t.scale === 'day' && t.status !== 'dropped') see(t.scheduled_date)
-    for (const e of events) see(e.from_date)
     return first
-  }, [tasks, events, today, start])
+  }, [tasks, today, start])
   const days = useMemo(() => dateRange(firstDay, lastDay), [firstDay, lastDay])
 
   const dayTasks = useMemo(() => tasks.filter((t) => t.scale === 'day'), [tasks])
@@ -93,39 +78,11 @@ export default function TodayView({
 
   const { items: recent, moves } = useRecentDrops()
 
-  // 이동 이력: 출발 칸에 남는 흔적과, 흔적 → 다음 위치 화살표
-  const { ghostsByDate, links, tones } = useMemo(() => {
-    const byTask = new Map<string, TaskEvent[]>()
-    for (const e of events) {
-      const a = byTask.get(e.task_id)
-      if (a) a.push(e)
-      else byTask.set(e.task_id, [e])
-    }
-    const g = new Map<string, Ghost[]>()
-    const out: RolloverLink[] = []
-    const tone = new Map<string, number>()
-    for (const [id, evs] of byTask) {
-      const t = byId.get(id)
-      if (!t || t.scale !== 'day' || t.status === 'dropped') continue
-      const path = movePath(evs, t.scheduled_date)
-      if (path.length) tone.set(id, tone.size % TONE_COUNT)
-      for (const p of path) {
-        const arr = g.get(p.from) ?? []
-        arr.push({ task: t, to: p.to, sort: p.sort })
-        g.set(p.from, arr)
-        out.push({ key: `${id}|${p.from}|${p.to}`, id, from: p.from, to: p.to, tone: tone.get(id) ?? 0 })
-      }
-    }
-    // 방금 옮긴 것은 원래 자리에 실행 취소로 보여 준다
-    for (const [id, { was }] of moves) {
-      const t = byId.get(id)
-      const from = was.scheduled_date
-      if (!t || !from || t.scale !== 'day' || t.status === 'dropped' || t.scheduled_date === from) continue
-      const rest = (g.get(from) ?? []).filter((x) => x.task.id !== id)
-      g.set(from, [...rest, { task: wasAt(t, was), to: t.scheduled_date, sort: was.sort_order, undo: true }])
-    }
-    return { ghostsByDate: g, links: out, tones: tone }
-  }, [events, byId, moves])
+  /** 방금 옮긴 것은 원래 자리에 실행 취소로 보여 준다 */
+  const ghostsByDate = useMemo(() => {
+    const from = new Set([...moves.values()].map((m) => m.was.scheduled_date))
+    return new Map([...from].map((d) => [d, leftFrom(moves, byId, d)]))
+  }, [moves, byId])
 
   const scroller = useRef<HTMLDivElement>(null)
   /** 끌고 있는 항목이 있던 날짜. 그 칸이 사라지면 끌기가 끊기므로 계속 그린다 */
@@ -204,8 +161,6 @@ export default function TodayView({
     return () => window.removeEventListener('keydown', onKey)
   }, [focus, scrollToDate])
 
-  const onJump = useCallback((date: string) => scrollToDate(date, true), [scrollToDate])
-
   const focusRef = useRef(focus)
   useEffect(() => {
     focusRef.current = focus
@@ -223,7 +178,7 @@ export default function TodayView({
   const chipDrop = (d: string) => ({
     onDragOver: (e: React.DragEvent) => {
       const g = getDrag()
-      const t = g && !g.ghost && !g.plan ? byId.get(g.id) : undefined
+      const t = g && !g.plan ? byId.get(g.id) : undefined
       if (!t || (d < today && t.status === 'todo')) return
       e.preventDefault()
       e.dataTransfer.dropEffect = 'move'
@@ -267,25 +222,27 @@ export default function TodayView({
                 aria-current={d === today ? 'date' : undefined}
                 aria-label={`${monthDay(d)}(${weekdayKo(d)})${close ? ` ${relativeShort(d, today)}` : ''}`}
                 className={`flex shrink-0 flex-col items-center justify-end rounded-lg py-1 text-center transition-colors ${
-                  close ? 'w-[18cqw] min-w-9' : 'w-[11.5cqw] min-w-5.5'
+                  close ? 'w-[15.6cqw] min-w-8' : 'w-[13.3cqw] min-w-6'
                 } ${overChip === d ? 'outline-2 -outline-offset-2 outline-accent' : ''} ${
                   isFocus ? 'bg-accent text-on-accent' : d === today ? 'bg-accent/10 text-accent' : 'hover:bg-card'
                 }`}
               >
                 <span
-                  className={`whitespace-nowrap ${close ? 'text-xs font-bold' : 'text-[10px]'} ${
-                    isFocus || close ? '' : (DAY_TONE[weekdayKo(d)] ?? 'opacity-80')
+                  className={`whitespace-nowrap ${close ? 'text-[11px] font-bold' : 'text-[10px]'} ${
+                    isFocus ? '' : (DAY_TONE[weekdayKo(d)] ?? (close ? '' : 'opacity-80'))
                   }`}
                 >
                   {close ? relativeShort(d, today) : weekdayKo(d)}
                 </span>
                 <span
-                  className={close ? 'text-xl font-extrabold leading-tight' : 'text-sm font-semibold leading-tight'}
+                  className={`leading-tight ${close ? 'text-[17px] font-extrabold' : 'text-sm font-semibold'} ${
+                    isFocus ? '' : (DAY_TONE[weekdayKo(d)] ?? '')
+                  }`}
                 >
                   {d.slice(8).replace(/^0/, '')}
                 </span>
                 <span
-                  className={`mt-0.5 h-1 overflow-hidden rounded-full ${close ? 'w-7' : 'w-4'} ${isFocus ? 'bg-on-accent/30' : 'bg-line'}`}
+                  className={`mt-0.5 h-1 overflow-hidden rounded-full ${close ? 'w-6' : 'w-4'} ${isFocus ? 'bg-on-accent/30' : 'bg-line'}`}
                 >
                   <span
                     className={`block h-full ${isFocus ? 'bg-on-accent' : 'bg-accent'}`}
@@ -317,7 +274,15 @@ export default function TodayView({
 
       {/* 휴대폰을 눕히면 목록이 보일 자리가 없어지므로 요약을 숨긴다 */}
       <div className="[@media(max-height:480px)]:hidden">
-        <GoalsStrip tasks={tasks} focus={focus} stats={stats} actions={actions} onOpen={onOpen} onPlan={onPlan} />
+        <GoalsStrip
+          tasks={tasks}
+          tree={tree}
+          focus={focus}
+          stats={stats}
+          actions={actions}
+          onOpen={onOpen}
+          onPlan={onPlan}
+        />
       </div>
 
       <div
@@ -341,13 +306,10 @@ export default function TodayView({
               tree={tree}
               actions={actions}
               onOpen={onOpen}
-              onJump={onJump}
               onGuide={onGuide}
-              tones={tones}
             />
           )
         })}
-        <RolloverArrows boxRef={scroller} links={links} />
       </div>
     </div>
   )

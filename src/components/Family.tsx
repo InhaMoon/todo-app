@@ -24,7 +24,7 @@ export function FamilyCard({
   return (
     <li
       className={`overflow-hidden rounded-xl border ${
-        onlyGhosts ? 'border-dashed border-warn/50 bg-card' : 'border-line bg-card'
+        onlyGhosts ? 'border-dashed border-danger/40 bg-card' : 'border-line bg-card'
       }`}
     >
       {block.label && (
@@ -40,6 +40,16 @@ export function FamilyCard({
       )}
       <ul>{children}</ul>
     </li>
+  )
+}
+
+/** 몇 번 미뤘는지 */
+export function Rolled({ task }: { task: Task }) {
+  if (!task.rollover_count) return null
+  return (
+    <span className="mr-1 mt-1 inline-block rounded-full bg-warn/10 px-2 py-0.5 text-[11px] font-semibold text-warn">
+      이월 {task.rollover_count}회
+    </span>
   )
 }
 

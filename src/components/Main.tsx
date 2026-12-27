@@ -7,7 +7,9 @@ import { useTabDrag } from '../hooks/useTabDrag'
 import { SCALE_LABEL, buildTree, computeStats, descendants } from '../lib/tree'
 import { STAR_MAX, isStar, kidsOnDay, pickStars } from '../lib/star'
 import { RecentDropsContext, UNDO_MS, type RecentMove } from '../lib/drops'
-import type { TaskPatch } from '../lib/actions'
+import { apiWeekSeen, type TaskPatch } from '../lib/actions'
+import { taskPeriod } from '../lib/tree'
+import { weekSummary } from '../lib/record'
 import type { Task } from '../lib/types'
 import TodayView from './TodayView'
 import PlanView from './PlanView'
@@ -22,6 +24,7 @@ import AttendCard from './AttendCard'
 import { IconX } from './Icons'
 import StatsView from './StatsView'
 import StreakCard from './StreakCard'
+import WeekCard from './WeekCard'
 
 /** 포커스를 가두는 창 */
 function DialogBox({ className, ...rest }: ComponentPropsWithoutRef<'div'>) {
@@ -197,12 +200,28 @@ export default function Main({ userId, email }: { userId: string; email: string 
       moved.current.set(t.id, to)
       join(t.id, t.parent_id, to)
     }
+    /** 주간 이상의 목표는 그 안에 든 같은 기간의 하위 목표와 함께 옮긴다 */
+    const inner = (t: Task): Task[] =>
+      t.scale === 'day'
+        ? []
+        : (latest.current.tree.children.get(t.id) ?? []).flatMap((k) =>
+            k.scale === t.scale && taskPeriod(k) === taskPeriod(t) && k.status === 'todo' ? [k, ...inner(k)] : [],
+          )
+    const moveAll: Actions['moveTask'] = (t, to, ...rest) => {
+      const kids = inner(t)
+      moveTask(t, to, ...rest)
+      for (const k of kids) moveTask(k, to)
+    }
     return {
       ...d.actions,
-      moveTask,
-      moveMany: (list: Task[], to: string | null) => list.forEach((t) => moveTask(t, to)),
+      moveTask: moveAll,
+      moveMany: (list: Task[], to: string | null) => {
+        const carried = new Set(list.flatMap((t) => inner(t).map((k) => k.id)))
+        for (const t of list) if (!carried.has(t.id)) moveAll(t, to)
+      },
       setPeriod: (t: Task, key: string | null) => {
         if (tooEarly(t, key)) return
+        for (const k of inner(t)) d.actions.setPeriod(k, key)
         d.actions.setPeriod(t, key)
         remember(t, key, null)
         join(t.id, t.parent_id, key)
@@ -340,6 +359,25 @@ export default function Main({ userId, email }: { userId: string; email: string 
   const [cleaned, setCleaned] = useState<string | null>(null)
   if (d.fresh && overdue.length === 0 && cleaned !== d.today) setCleaned(d.today)
 
+  /** 일요일에 처음 열면 지난주 요약을 한 번 보여 준다. 지난 할 일 정리가 먼저다 */
+  const [weekCard, setWeekCard] = useState<string | null>(null)
+  const askedWeek = useRef('')
+  const lastWeek =
+    d.fresh &&
+    cleaned === today &&
+    weekStart(today) === today &&
+    weekSummary(d.tasks, d.checkinDates, addDays(today, -7)).done
+      ? addDays(today, -7)
+      : null
+  useEffect(() => {
+    if (!lastWeek || askedWeek.current === lastWeek) return
+    askedWeek.current = lastWeek
+    apiWeekSeen(userId, today).then(
+      (yes) => yes && setWeekCard(lastWeek),
+      () => {},
+    )
+  }, [lastWeek, today, userId])
+
   // 출석: 지난 할 일을 모두 정리하고, Top 3를 고르고, 오늘 할 일을 하나 이상 완료했을 때 (서버도 같은 기준으로 기록한다)
   const earned = d.fresh && !streak.checkedToday && overdue.length === 0 && picks.decided && todayDone > 0
   const { checkIn } = d.actions
@@ -369,7 +407,6 @@ export default function Main({ userId, email }: { userId: string; email: string 
     k === 'planner' ? (
       <TodayView
         tasks={tasks}
-        events={d.events}
         tree={tree}
         stats={stats}
         today={d.today}
@@ -624,6 +661,15 @@ export default function Main({ userId, email }: { userId: string; email: string 
             today={d.today}
             streak={streak.streak}
             actions={actions}
+          />
+        )}
+        {weekCard && (
+          <WeekCard
+            recs={tasks}
+            checkinDates={d.checkinDates}
+            week={weekCard}
+            today={d.today}
+            onClose={() => setWeekCard(null)}
           />
         )}
         <Celebration />

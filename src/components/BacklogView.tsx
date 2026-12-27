@@ -2,16 +2,15 @@ import { Fragment, useMemo, useState } from 'react'
 import type { Actions } from '../hooks/useAppData'
 import { useRowDrop } from '../hooks/useRowDrop'
 import { setDrag } from '../lib/dnd'
-import { useRecentDrops, wasAt } from '../lib/drops'
+import { leftFrom, useRecentDrops } from '../lib/drops'
 import { INDENT } from '../lib/place'
 import AddChild from './AddChild'
 import UndoDrop, { UndoMove } from './UndoDrop'
-import { monthDay, relativeShort } from '../lib/dates'
 import { DropMark } from './DropHint'
-import { buildColumn, type Ghost } from '../lib/column'
+import { buildColumn } from '../lib/column'
 import type { Tree } from '../lib/tree'
 import type { Repeat, Task } from '../lib/types'
-import { BeforeLabel, FamilyCard, RowShell } from './Family'
+import { BeforeLabel, FamilyCard, Rolled, RowShell } from './Family'
 import { IconPlus } from './Icons'
 import RepeatList from './RepeatList'
 
@@ -28,16 +27,7 @@ export default function BacklogView({ tasks, repeats, tree, today, actions, onOp
   const [title, setTitle] = useState('')
   const [adding, setAdding] = useState<string | null>(null)
   const { items: recent, moves } = useRecentDrops()
-  const col = useMemo(() => {
-    // 방금 날짜를 정해 떠난 것은 있던 자리에 실행 취소로 보여 준다
-    const gone = [...moves].flatMap(([id, { was }]): Ghost[] => {
-      const t = tree.byId.get(id)
-      return t && t.scale === 'day' && t.status !== 'dropped' && was.scheduled_date === null && t.scheduled_date
-        ? [{ task: wasAt(t, was), to: t.scheduled_date, sort: was.sort_order, undo: true }]
-        : []
-    })
-    return buildColumn(tasks, gone, tree)
-  }, [tasks, moves, tree])
+  const col = useMemo(() => buildColumn(tasks, leftFrom(moves, tree.byId, null), tree), [tasks, moves, tree])
   const { body, drop, handlers } = useRowDrop(col, null, tree, actions)
 
   function submit(e: React.FormEvent) {
@@ -71,13 +61,10 @@ export default function BacklogView({ tasks, repeats, tree, today, actions, onOp
           {col.blocks.map((b) => (
             <FamilyCard key={b.key} block={b} today={today} onOpen={onOpen}>
               {b.rows.map((row) => {
-                if (row.ghost?.to)
+                if (row.ghost)
                   return (
                     <RowShell key={row.id} row={row} data-row-id={row.id} className="bg-danger/10!">
-                      <UndoMove
-                        task={row.task}
-                        to={`${relativeShort(row.ghost.to, today).replace(/^D.*/, monthDay(row.ghost.to))}로`}
-                      />
+                      <UndoMove task={row.task} to={row.ghost.to} today={today} />
                     </RowShell>
                   )
                 return recent.has(row.id) ? (
@@ -94,13 +81,14 @@ export default function BacklogView({ tasks, repeats, tree, today, actions, onOp
                       onDragStart={(e) => {
                         e.dataTransfer.setData('text/plain', row.task.title)
                         e.dataTransfer.effectAllowed = 'move'
-                        setDrag({ id: row.id, date: null, ghost: false })
+                        setDrag({ id: row.id, date: null })
                       }}
                       onDragEnd={() => setDrag(null)}
                       className="flex cursor-grab items-center gap-2 active:cursor-grabbing"
                     >
                       <button onClick={() => onOpen(row.task)} className="min-w-0 flex-1 text-left">
                         <span className={`block text-sm ${row.blocked ? 'text-sub' : ''}`}>{row.task.title}</span>
+                        <Rolled task={row.task} />
                         {row.before && <BeforeLabel task={row.before} today={today} />}
                       </button>
                       <button

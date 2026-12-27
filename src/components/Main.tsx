@@ -372,8 +372,8 @@ export default function Main({ userId, email }: { userId: string; email: string 
           </div>
         )}
 
-        {d.ready && !checkedToday && (
-          <CleanupModal key={d.today} initial={overdue} today={d.today} streak={streak} actions={actions} />
+        {d.fresh && !checkedToday && (
+          <CleanupModal key={d.today} items={overdue} today={d.today} streak={streak} actions={actions} />
         )}
       </div>
     </RecentDropsContext>

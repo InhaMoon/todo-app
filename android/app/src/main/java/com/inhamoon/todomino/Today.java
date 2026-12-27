@@ -50,7 +50,7 @@ final class Today {
         return n;
     }
 
-    /** 미완수가 위, 완료가 아래. 하위는 상위 바로 밑에, 연속 계획은 이어서 */
+    /** 전부 끝난 묶음은 아래로. 하위는 상위 바로 밑에 놓은 순서대로, 연속 계획은 이어서 */
     static List<Row> rows(List<Task> tasks) {
         Map<String, Task> byId = new LinkedHashMap<>();
         for (Task t : tasks) byId.put(t.id, t);
@@ -71,8 +71,9 @@ final class Today {
         }
         Map<String, Boolean> open = new HashMap<>();
         for (Task t : byId.values()) isOpen(t, kids, open);
-        for (List<Task> level : kids.values()) {
-            level.sort(Comparator.comparing((Task t) -> !open.get(t.id)).thenComparingDouble(t -> t.sort).thenComparing(t -> t.created));
+        Comparator<Task> placed = Comparator.comparingDouble((Task t) -> t.sort).thenComparing(t -> t.created);
+        for (Map.Entry<String, List<Task>> e : kids.entrySet()) {
+            e.getValue().sort(e.getKey() == null ? Comparator.comparing((Task t) -> !open.get(t.id)).thenComparing(placed) : placed);
         }
         List<Row> out = new ArrayList<>();
         walk(null, 0, kids, open, out);
@@ -96,7 +97,7 @@ final class Today {
         List<Task> heads = new ArrayList<>();
         for (Task t : level) {
             Task p = here.get(t.after);
-            boolean linked = p != null && p != t && java.util.Objects.equals(p.parent, t.parent) && open.get(p.id).equals(open.get(t.id));
+            boolean linked = p != null && p != t && java.util.Objects.equals(p.parent, t.parent) && (pid != null || open.get(p.id).equals(open.get(t.id)));
             if (linked) next.computeIfAbsent(p.id, k -> new ArrayList<>()).add(t);
             else heads.add(t);
         }

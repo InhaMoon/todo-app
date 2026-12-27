@@ -104,7 +104,7 @@ export function locateDrop({ drag, col, date, tree, box, x, y }: Args): DropPlan
 
   const at = (pid: string | null, ref: string | null, after: boolean) => {
     const level = (col.children.get(pid) ?? []).filter((n) => n.id !== drag.id)
-    const active = level.filter((n) => col.rank.get(n.id) === rank)
+    const active = pid === null ? level.filter((n) => col.rank.get(n.id) === rank) : level
     const i = ref === null ? 0 : active.findIndex((n) => n.id === ref)
     const idx = i < 0 ? active.length : ref !== null && after ? i + 1 : i
     const real = (n: ColNode | undefined) => (n && !n.ghost ? n.id : null)
@@ -153,7 +153,9 @@ export function locateDrop({ drag, col, date, tree, box, x, y }: Args): DropPlan
   // 흔적·완료 항목과, 상위가 이미 이 칸에 있는 항목은 같은 단계 안에서만 움직인다
   const home = same ? (col.parent.get(drag.id) ?? null) : parentIn(col.nodes, task, false)
   if (!free || (!same && home)) {
-    const level = (col.children.get(home) ?? []).filter((n) => !own.has(n.id) && col.rank.get(n.id) === rank)
+    const level = (col.children.get(home) ?? []).filter(
+      (n) => !own.has(n.id) && (home !== null || col.rank.get(n.id) === rank),
+    )
     if (same && level.length === 0) return 'self'
     const ext = level.map((n) => extent(n.id))
     const i = ext.findIndex((e) => y < (e[0] + e[1]) / 2)
@@ -179,7 +181,7 @@ export function locateDrop({ drag, col, date, tree, box, x, y }: Args): DropPlan
     left: depthOf(pid) * INDENT,
   })
 
-  const live = rows.filter((r) => col.rank.get(r.id) === 0)
+  const live = rows.filter((r) => col.rank.get(rootOf(col, r.id)) === 0)
   if (live.length === 0) return line(null, null, false, b.top)
   let i = live.findIndex((r) => y < mid(rectOf(r.id)))
   if (i < 0) i = live.length
@@ -191,7 +193,7 @@ export function locateDrop({ drag, col, date, tree, box, x, y }: Args): DropPlan
   const min = below?.depth ?? 0
   const max = Math.max(min, above.depth)
   const want = Math.min(max, Math.max(min, Math.floor((x - b.left - 10) / INDENT)))
-  const shown = all.filter((r) => col.rank.get(r.id) === 0)
+  const shown = all.filter((r) => col.rank.get(rootOf(col, r.id)) === 0)
   const last = below ? shown[shown.findIndex((r) => r.id === below.id) - 1] : shown[shown.length - 1]
   const edge = rectOf((last ?? above).id)?.bottom ?? b.top
   if (below && want === below.depth && below.depth > above.depth && !above.ghost)
@@ -203,8 +205,7 @@ export function locateDrop({ drag, col, date, tree, box, x, y }: Args): DropPlan
     ref = pid
     pid = col.parent.get(ref) ?? null
   }
-  // 뒤에 붙은 이월·완료 하위 항목까지 지난 자리에 줄을 그린다
-  return line(pid, ref, true, Math.max(edge, extent(ref)[1]))
+  return line(pid, ref, true, edge)
 }
 
 const inside = (r: DOMRect | undefined, y: number) => !!r && y >= r.top && y < r.bottom
@@ -212,18 +213,25 @@ const mid = (r: DOMRect | undefined) => (r ? (r.top + r.bottom) / 2 : 0)
 
 /** 같은 단계에서 이 항목과 연속으로 이어진 항목들 */
 function chainRun(col: Column, id: string): string[] {
+  const top = (col.parent.get(id) ?? null) === null
   const level = col.children.get(col.parent.get(id) ?? null) ?? []
   const tied = (i: number) =>
     i > 0 &&
     i < level.length &&
     level[i].task.after_id === level[i - 1].id &&
-    col.rank.get(level[i].id) === col.rank.get(level[i - 1].id)
+    (!top || col.rank.get(level[i].id) === col.rank.get(level[i - 1].id))
   const at = level.findIndex((n) => n.id === id)
   let a = at
   let z = at
   while (tied(a)) a--
   while (tied(z + 1)) z++
   return level.slice(a, z + 1).map((n) => n.id)
+}
+
+function rootOf(col: Column, id: string): string {
+  let cur = id
+  for (let p = col.parent.get(cur); p; p = col.parent.get(cur)) cur = p
+  return cur
 }
 
 /** 계산된 자리를 실제 데이터에 반영 */

@@ -163,7 +163,7 @@ public class WidgetTest {
         down = true;
         store.setDone("b", true);
         assertThrows(Api.HttpError.class, () -> SyncJob.sync(context));
-        assertEquals("a0 c1 b1+ e0 d0+", order());
+        assertEquals("a0 b1+ c1 e0 d0+", order());
         down = false;
         SyncJob.sync(context);
         assertEquals("done", tasks.getJSONObject(2).getString("status"));

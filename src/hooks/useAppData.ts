@@ -1,14 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import { readCache, writeCache } from '../lib/cache'
 import { formatDate, logicalToday } from '../lib/dates'
 import { periodKeyOf, periodPatch, taskPeriod } from '../lib/tree'
 import {
+  OfflineError,
   apiCheckIn,
   apiInsertTask,
   apiLogEvent,
   apiSaveDayStart,
   apiSetGhostSort,
   apiUpdateTask,
+  check,
+  fetchAll,
   type TaskPatch,
 } from '../lib/actions'
 import { endSort } from '../lib/sort'
@@ -23,15 +27,26 @@ export interface NewNode {
   sort_order?: number
 }
 
-function eventKey(e: Pick<TaskEvent, 'task_id' | 'from_date' | 'to_date' | 'event_date'>) {
-  return `${e.task_id}|${e.from_date}|${e.to_date}|${e.event_date}`
-}
-
 /** 탭을 오갈 때 전체 다시 불러오기의 최소 간격 */
 const RELOAD_GAP_MS = 15_000
 
+const OFFLINE = '인터넷 연결이 끊겼습니다. 이 화면을 열어 두면 바꾼 내용은 연결된 뒤 저장됩니다.'
+
+/** 다시 연결되거나 5초가 지날 때까지 기다린다 */
+const reconnect = () =>
+  new Promise<void>((done) => {
+    const go = () => {
+      clearTimeout(timer)
+      window.removeEventListener('online', go)
+      done()
+    }
+    const timer = setTimeout(go, 5000)
+    window.addEventListener('online', go)
+  })
+
 export function useAppData(userId: string) {
-  const [dayStartHour, setDayStartHour] = useState(2)
+  const [cached] = useState(() => readCache(userId))
+  const [dayStartHour, setDayStartHour] = useState(cached?.dayStartHour ?? 2)
   const [now, setNow] = useState(() => new Date())
   const [rawOffset, setRawOffset] = useState(() => {
     try {
@@ -40,13 +55,16 @@ export function useAppData(userId: string) {
       return 0
     }
   })
-  const [tasks, setTasks] = useState<Task[]>([])
-  const [events, setEvents] = useState<TaskEvent[]>([])
-  const [checkinDates, setCheckinDates] = useState<string[]>([])
-  const [ready, setReady] = useState(false)
+  const [tasks, setTasks] = useState<Task[]>(cached?.tasks ?? [])
+  const [events, setEvents] = useState<TaskEvent[]>(cached?.events ?? [])
+  const [checkinDates, setCheckinDates] = useState<string[]>(cached?.checkins ?? [])
+  /** 서버에서 한 번이라도 받았는지. 그 전에는 저장해 둔 내용을 보여 준다 */
+  const [fresh, setFresh] = useState(false)
   const [error, setError] = useState('')
 
   const pending = useRef(new Map<string, number>())
+  /** 항목별로 마지막 저장이 끝난 시각 */
+  const savedAt = useRef(new Map<string, number>())
   const loadedAt = useRef(0)
   const chains = useRef(new Map<string, Promise<void>>())
 
@@ -64,35 +82,58 @@ export function useAppData(userId: string) {
   }, [])
 
   const load = useCallback(async () => {
-    loadedAt.current = Date.now()
-    const cutoff = new Date(Date.now() - 45 * 86_400_000)
-    const [s, a, b, c, ev, ck] = await Promise.all([
-      supabase.from('user_settings').select('day_start_hour').maybeSingle(),
-      supabase.from('tasks').select('*').eq('status', 'todo'),
-      supabase.from('tasks').select('*').neq('status', 'todo').gte('updated_at', cutoff.toISOString()),
-      supabase.from('tasks').select('*').neq('status', 'todo').neq('scale', 'day'),
-      supabase
-        .from('task_events')
-        .select('id,task_id,type,from_date,to_date,event_date,from_sort')
-        .in('type', ['rollover', 'edit'])
-        .gte('event_date', formatDate(cutoff))
-        .order('created_at'),
-      supabase.from('checkins').select('date').order('date', { ascending: false }).limit(400),
-    ])
-    const err = s.error ?? a.error ?? b.error ?? c.error ?? ck.error
-    if (err) {
-      setError(err.message)
-      return
+    const started = Date.now()
+    loadedAt.current = started
+    const cutoff = formatDate(new Date(started - 45 * 86_400_000))
+    try {
+      const [s, rows, evs, ck] = await Promise.all([
+        supabase.from('user_settings').select('day_start_hour').maybeSingle(),
+        // 끝난 할 일은 최근 45일 것만. 단, 상위 계획의 진행률에 쓰이는 하위와 주간 이상 목표는 모두
+        fetchAll<Task>((from, to) =>
+          supabase
+            .from('tasks')
+            .select('*')
+            .or(`status.eq.todo,updated_at.gte.${cutoff},scale.neq.day,and(status.eq.done,parent_id.not.is.null)`)
+            .order('id')
+            .range(from, to),
+        ),
+        fetchAll<TaskEvent>((from, to) =>
+          supabase
+            .from('task_events')
+            .select('id,task_id,type,from_date,to_date,event_date,from_sort')
+            .in('type', ['rollover', 'edit'])
+            .gte('event_date', cutoff)
+            .order('created_at')
+            .order('id')
+            .range(from, to),
+        ),
+        supabase.from('checkins').select('date').order('date', { ascending: false }).limit(1000),
+      ])
+      check(s)
+      check(ck)
+      // 받는 사이에 바꾼 항목은 응답이 더 오래된 내용이므로 화면의 것을 유지한다
+      const mine = new Set(pending.current.keys())
+      for (const [id, at] of savedAt.current) if (at >= started) mine.add(id)
+      const hour = (s.data as { day_start_hour: number } | null)?.day_start_hour
+      if (hour !== undefined && !mine.has('settings')) setDayStartHour(hour)
+      setTasks((prev) => [...rows.filter((t) => !mine.has(t.id)), ...prev.filter((t) => mine.has(t.id))])
+      setEvents((prev) => [...evs.filter((e) => !mine.has(e.task_id)), ...prev.filter((e) => mine.has(e.task_id))])
+      const dates = ((ck.data ?? []) as { date: string }[]).map((r) => r.date)
+      setCheckinDates((prev) => [...prev.filter((x) => mine.has(`checkin-${x}`) && !dates.includes(x)), ...dates])
+      setError((e) => (e === OFFLINE ? '' : e))
+      setFresh(true)
+    } catch (e) {
+      setError(
+        e instanceof OfflineError ? OFFLINE : `불러오지 못했습니다: ${e instanceof Error ? e.message : String(e)}`,
+      )
     }
-    if (s.data) setDayStartHour(s.data.day_start_hour as number)
-    const merged = new Map<string, Task>()
-    for (const t of [...(a.data ?? []), ...(b.data ?? []), ...(c.data ?? [])] as Task[]) merged.set(t.id, t)
-    setTasks([...merged.values()])
-    // 이력은 보조 정보이므로 실패해도 앱은 계속 동작
-    if (!ev.error) setEvents((ev.data ?? []) as TaskEvent[])
-    setCheckinDates((ck.data ?? []).map((r) => r.date as string))
-    setReady(true)
   }, [])
+
+  useEffect(() => {
+    if (!fresh) return
+    const id = setTimeout(() => writeCache(userId, { tasks, events, checkins: checkinDates, dayStartHour }), 500)
+    return () => clearTimeout(id)
+  }, [fresh, userId, tasks, events, checkinDates, dayStartHour])
 
   useEffect(() => {
     const id = setTimeout(() => void load(), 0)
@@ -101,13 +142,10 @@ export function useAppData(userId: string) {
 
   useEffect(() => {
     const refreshCheckins = async () => {
-      const r = await supabase
-        .from('checkins')
-        .select('date')
-        .order('date', { ascending: false })
-        .limit(400)
+      const r = await supabase.from('checkins').select('date').order('date', { ascending: false }).limit(1000)
       if (!r.error) setCheckinDates((r.data ?? []).map((x) => x.date as string))
     }
+    let joined = false
     const ch = supabase
       .channel('app-sync')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, (p) => {
@@ -126,19 +164,27 @@ export function useAppData(userId: string) {
           return next
         })
       })
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'task_events' }, (p) => {
-        const row = p.new as unknown as TaskEvent & { type: string }
-        if (!row.from_date || !row.to_date) return
-        setEvents((prev) => (prev.some((e) => eventKey(e) === eventKey(row)) ? prev : [...prev, row]))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'task_events' }, (p) => {
+        const row = p.new as unknown as TaskEvent
+        if (!row.from_date || !row.to_date || (pending.current.get(row.task_id) ?? 0) > 0) return
+        setEvents((prev) => {
+          const i = prev.findIndex((e) => e.id === row.id)
+          return i < 0 ? [...prev, row] : prev.map((e, k) => (k === i ? row : e))
+        })
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'checkins' }, () => {
         void refreshCheckins()
       })
-      .subscribe()
+      .subscribe((status) => {
+        if (status !== 'SUBSCRIBED') return
+        // 끊긴 동안 놓친 변경을 다시 받는다
+        if (joined) void load()
+        joined = true
+      })
     return () => {
       void supabase.removeChannel(ch)
     }
-  }, [])
+  }, [load])
 
   useEffect(() => {
     // "오늘"은 시간 단위로만 바뀌므로 같은 시간대에는 다시 그리지 않는다
@@ -150,33 +196,55 @@ export function useAppData(userId: string) {
       })
     const onVisible = () => {
       tick()
-      if (document.visibilityState !== 'visible' || pending.current.size > 0) return
+      if (document.visibilityState !== 'visible') return
       if (Date.now() - loadedAt.current > RELOAD_GAP_MS) void load()
     }
     const id = setInterval(tick, 60_000)
+    const onOnline = () => void load()
     document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('online', onOnline)
     return () => {
       clearInterval(id)
       document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('online', onOnline)
     }
   }, [load])
 
-  /** 같은 항목에 대한 서버 요청은 순서대로 실행하고, 실패하면 서버 상태로 되돌린다 */
+  /** 같은 항목에 대한 서버 요청은 순서대로 실행한다. 연결이 끊기면 기다렸다 다시 보내고, 거절되면 서버 상태로 되돌린다 */
   const enqueue = useCallback(
     (id: string, fn: () => Promise<void>) => {
       pending.current.set(id, (pending.current.get(id) ?? 0) + 1)
-      const prev = chains.current.get(id) ?? Promise.resolve()
-      const next = prev
-        .then(fn)
-        .catch((e: unknown) => {
-          setError(e instanceof Error ? e.message : String(e))
+      const send = async () => {
+        for (;;) {
+          try {
+            await fn()
+            setError((e) => (e === OFFLINE ? '' : e))
+            return
+          } catch (e) {
+            if (!(e instanceof OfflineError)) throw e
+            setError(OFFLINE)
+            await reconnect()
+          }
+        }
+      }
+      const settle = (ok: boolean) => {
+        const n = (pending.current.get(id) ?? 1) - 1
+        if (n > 0) pending.current.set(id, n)
+        else pending.current.delete(id)
+        if (ok) savedAt.current.set(id, Date.now())
+        else {
+          savedAt.current.delete(id)
           void load()
-        })
-        .finally(() => {
-          const n = (pending.current.get(id) ?? 1) - 1
-          if (n <= 0) pending.current.delete(id)
-          else pending.current.set(id, n)
-        })
+        }
+      }
+      const prev = chains.current.get(id) ?? Promise.resolve()
+      const next = prev.then(send).then(
+        () => settle(true),
+        (e: unknown) => {
+          setError(`저장하지 못했습니다: ${e instanceof Error ? e.message : String(e)}`)
+          settle(false)
+        },
+      )
       chains.current.set(id, next)
     },
     [load],
@@ -214,19 +282,19 @@ export function useAppData(userId: string) {
           plain
             ? { id, title: p.title, scheduled_date: p.key, sort_order: p.sort_order ?? 0 }
             : {
-              id,
-              title: p.title,
-              scale: p.scale,
-              parent_id: p.parent_id ?? null,
-              after_id: p.after_id ?? null,
-              sort_order: p.sort_order ?? 0,
-              ...pp,
-            },
+                id,
+                title: p.title,
+                scale: p.scale,
+                parent_id: p.parent_id ?? null,
+                after_id: p.after_id ?? null,
+                sort_order: p.sort_order ?? 0,
+                ...pp,
+              },
         ),
       )
     }
 
-    const addTask = (title: string, date: string | null) => 
+    const addTask = (title: string, date: string | null) =>
       addNode({ title, scale: 'day', key: date, sort_order: endSort() })
 
     const toggleDone = (task: Task) => {
@@ -256,9 +324,7 @@ export function useAppData(userId: string) {
 
     /** 이월 흔적의 순서 변경 */
     const setGhostSort = (task: Task, from: string, n: number) => {
-      setEvents((prev) =>
-        prev.map((e) => (e.task_id === task.id && e.from_date === from ? { ...e, from_sort: n } : e)),
-      )
+      setEvents((prev) => prev.map((e) => (e.task_id === task.id && e.from_date === from ? { ...e, from_sort: n } : e)))
       enqueue(task.id, () => apiSetGhostSort(task.id, from, n))
     }
 
@@ -280,9 +346,10 @@ export function useAppData(userId: string) {
       }
       patchLocal(task.id, patch)
       const type = isRollover ? 'rollover' : to === null ? 'backlog' : 'edit'
+      const eventId = crypto.randomUUID()
       if (isDayMove) {
         const ev: TaskEvent = {
-          id: `local-${crypto.randomUUID()}`,
+          id: eventId,
           task_id: task.id,
           type: isRollover ? 'rollover' : 'edit',
           from_date: from,
@@ -294,7 +361,7 @@ export function useAppData(userId: string) {
       }
       enqueue(task.id, async () => {
         await apiUpdateTask(task.id, patch)
-        await apiLogEvent(task.id, type, today, reason, from, to, task.sort_order)
+        await apiLogEvent(task.id, type, today, reason, from, to, task.sort_order, eventId)
       })
     }
 
@@ -332,8 +399,7 @@ export function useAppData(userId: string) {
     }
 
     const restoreTask = (task: Task) => {
-      const patch: TaskPatch =
-        task.scale === 'day' ? { status: 'todo', scheduled_date: today } : { status: 'todo' }
+      const patch: TaskPatch = task.scale === 'day' ? { status: 'todo', scheduled_date: today } : { status: 'todo' }
       patchLocal(task.id, patch)
       enqueue(task.id, async () => {
         await apiUpdateTask(task.id, patch)
@@ -380,7 +446,8 @@ export function useAppData(userId: string) {
     tasks,
     events,
     checkinDates,
-    ready,
+    ready: fresh || cached !== null,
+    fresh,
     error,
     clearError,
     dayOffset,

@@ -21,6 +21,9 @@ const EMPTY_GHOSTS: Ghost[] = []
 /** 보고 있는 날짜에서 이만큼 떨어진 칸까지만 내용을 그린다 */
 const NEAR = 4
 
+/** 플래너에서 넘겨 볼 수 있는 가장 먼 날 */
+const MAX_AHEAD = 180
+
 const DAY_TONE: Record<string, string> = { 일: 'text-danger', 토: 'text-sat' }
 
 interface Props {
@@ -56,7 +59,17 @@ function Ring({ pct, active }: { pct: number; active: boolean }) {
 
 /** 날짜별 칼럼을 좌우로 넘기는 플래너 */
 export default function TodayView({ tasks, events, tree, stats, today, actions, onOpen }: Props) {
-  const days = useMemo(() => dateRange(addDays(today, -14), addDays(today, 14)), [today])
+  // 2주보다 먼 날짜에 할 일이 있으면 거기까지 넘길 수 있게 늘린다
+  const lastDay = useMemo(() => {
+    const limit = addDays(today, MAX_AHEAD)
+    let last = addDays(today, 14)
+    for (const t of tasks) {
+      const d = t.scale === 'day' && t.status !== 'dropped' ? t.scheduled_date : null
+      if (d && d > last) last = d > limit ? limit : d
+    }
+    return last
+  }, [tasks, today])
+  const days = useMemo(() => dateRange(addDays(today, -14), lastDay), [today, lastDay])
 
   const dayTasks = useMemo(() => tasks.filter((t) => t.scale === 'day'), [tasks])
   const byDate = useMemo(() => {

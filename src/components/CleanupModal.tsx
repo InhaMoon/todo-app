@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import type { Actions } from '../hooks/useAppData'
 import { monthDay, weekdayKo } from '../lib/dates'
@@ -7,30 +7,35 @@ import type { Task } from '../lib/types'
 const REASONS = ['시간 부족', '우선순위 밀림', '하기 싫음', '기타']
 
 interface Props {
-  initial: Task[]
+  /** 아직 정리하지 않은 지난 할 일 */
+  items: Task[]
   today: string
   streak: number
   actions: Actions
 }
 
-export default function CleanupModal({ initial, today, streak, actions }: Props) {
-  const [items, setItems] = useState<Task[]>(initial)
+export default function CleanupModal({ items, today, streak, actions }: Props) {
+  const [acted, setActed] = useState(false)
   const [reasons, setReasons] = useState<Record<string, string>>({})
+
+  const { checkIn } = actions
+  // 포기 확인 창에서 취소하면 목록에 남으므로, 실제로 모두 비었을 때 출석으로 인정한다
+  const finished = acted && items.length === 0
+  useEffect(() => {
+    if (finished) checkIn('cleanup')
+  }, [finished, checkIn])
 
   function handle(task: Task, kind: 'rollover' | 'backlog' | 'drop') {
     const reason = reasons[task.id] || undefined
     if (kind === 'rollover') actions.moveTask(task, today, reason)
     else if (kind === 'backlog') actions.moveTask(task, null, reason)
     else actions.dropTask(task, reason)
-    const remaining = items.filter((t) => t.id !== task.id)
-    setItems(remaining)
-    if (remaining.length === 0) actions.checkIn('cleanup')
+    setActed(true)
   }
 
   function rolloverAll() {
     for (const t of items) actions.moveTask(t, today, reasons[t.id] || undefined)
-    setItems([])
-    actions.checkIn('cleanup')
+    setActed(true)
   }
 
   return (
@@ -43,7 +48,7 @@ export default function CleanupModal({ initial, today, streak, actions }: Props)
           </p>
         </div>
 
-        {initial.length === 0 ? (
+        {items.length === 0 ? (
           <button
             onClick={() => actions.checkIn('confirm_empty')}
             className="w-full rounded-xl bg-accent py-3 font-semibold text-on-accent transition-colors hover:bg-accent-hover active:scale-[0.99]"

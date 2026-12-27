@@ -33,7 +33,7 @@ export interface Row extends ColNode {
   away: string
 }
 
-/** 칸 안의 묶음 순서: 미완수 → 이미 이월 → 완료. 서로 섞이지 않는다 */
+/** 칸 안의 묶음 순서: 미완수 → 이미 이월 → 완료. 하위 계획끼리는 나누지 않고 놓은 순서를 지킨다 */
 export type Rank = 0 | 1 | 2
 
 export interface Block {
@@ -119,14 +119,15 @@ export function buildColumn(tasks: Task[], ghosts: Ghost[], tree: Tree): Column 
   }
   for (const n of nodes.values()) rankOf(n)
 
+  const top = (n: ColNode) => (parent.get(n.id) ?? null) === null
   const prevOf = (n: ColNode) => {
     const p = n.task.after_id ? nodes.get(n.task.after_id) : undefined
-    return p && !!p.ghost === !!n.ghost && p.task.parent_id === n.task.parent_id && rankOf(p) === rankOf(n)
+    return p && !!p.ghost === !!n.ghost && p.task.parent_id === n.task.parent_id && (!top(n) || rankOf(p) === rankOf(n))
       ? p.id
       : null
   }
   for (const [k, a] of children) {
-    a.sort((x, y) => rankOf(x) - rankOf(y) || byNode(x, y))
+    a.sort((x, y) => (k === null ? rankOf(x) - rankOf(y) : 0) || byNode(x, y))
     children.set(
       k,
       chainOrder(a, (n) => n.id, prevOf),

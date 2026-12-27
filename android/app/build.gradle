@@ -12,8 +12,8 @@ android {
         applicationId 'com.inhamoon.todomino'
         minSdk 31
         targetSdk 36
-        versionCode 1
-        versionName '1.0'
+        versionCode 2
+        versionName '1.1'
         buildConfigField 'String', 'SUPABASE_URL', "\"${env.VITE_SUPABASE_URL}\""
         buildConfigField 'String', 'SUPABASE_KEY', "\"${env.VITE_SUPABASE_PUBLISHABLE_KEY}\""
         buildConfigField 'String', 'SITE', '"https://todo-app-eight-psi-69.vercel.app/"'

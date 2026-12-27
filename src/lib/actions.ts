@@ -3,8 +3,27 @@ import type { Task } from './types'
 
 type DbError = { message: string; code?: string } | null
 
-function check(r: { error: DbError }) {
-  if (r.error) throw new Error(r.error.message)
+/** 서버에 닿지 못함 (응답 상태가 0). 연결되면 다시 시도해도 되는 오류 */
+export class OfflineError extends Error {}
+
+export function check(r: { error: DbError; status?: number }) {
+  if (!r.error) return
+  throw r.status === 0 ? new OfflineError(r.error.message) : new Error(r.error.message)
+}
+
+const PAGE = 1000
+
+/** 서버는 한 번에 1,000줄까지만 돌려주므로 끝까지 나눠 받는다 */
+export async function fetchAll<T>(
+  page: (from: number, to: number) => PromiseLike<{ data: unknown[] | null; error: DbError; status?: number }>,
+): Promise<T[]> {
+  const out: T[] = []
+  for (;;) {
+    const r = await page(out.length, out.length + PAGE - 1)
+    check(r)
+    out.push(...((r.data ?? []) as T[]))
+    if ((r.data?.length ?? 0) < PAGE) return out
+  }
 }
 
 export type TaskPatch = Partial<
@@ -25,8 +44,12 @@ export type TaskPatch = Partial<
   >
 >
 
+/** 응답을 못 받아 다시 보낸 추가는 이미 저장돼 있을 수 있다 */
+const DUPLICATE = '23505'
+
 export async function apiInsertTask(row: Record<string, unknown>) {
-  check(await supabase.from('tasks').insert(row))
+  const r = await supabase.from('tasks').insert(row)
+  if (r.error?.code !== DUPLICATE) check(r)
 }
 
 export async function apiUpdateTask(id: string, patch: TaskPatch) {
@@ -41,18 +64,19 @@ export async function apiLogEvent(
   from?: string | null,
   to?: string | null,
   fromSort?: number | null,
+  id: string = crypto.randomUUID(),
 ) {
-  check(
-    await supabase.from('task_events').insert({
-      task_id: taskId,
-      type,
-      event_date: date,
-      reason: reason ?? null,
-      from_date: from ?? null,
-      to_date: to ?? null,
-      from_sort: fromSort ?? null,
-    }),
-  )
+  const r = await supabase.from('task_events').insert({
+    id,
+    task_id: taskId,
+    type,
+    event_date: date,
+    reason: reason ?? null,
+    from_date: from ?? null,
+    to_date: to ?? null,
+    from_sort: fromSort ?? null,
+  })
+  if (r.error?.code !== DUPLICATE) check(r)
 }
 
 export async function apiSetGhostSort(taskId: string, from: string, sort: number) {
@@ -61,7 +85,7 @@ export async function apiSetGhostSort(taskId: string, from: string, sort: number
 
 export async function apiCheckIn(date: string, kind: 'cleanup' | 'confirm_empty') {
   const r = await supabase.from('checkins').insert({ date, kind })
-  if (r.error && r.error.code !== '23505') throw new Error(r.error.message)
+  if (r.error?.code !== DUPLICATE) check(r)
 }
 
 export async function apiSaveDayStart(userId: string, hour: number) {

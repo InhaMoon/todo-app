@@ -17,6 +17,8 @@ final class Today {
     static final class Task {
         String id, title, parent, after, created;
         boolean done;
+        /** 오늘의 3으로 고름 */
+        boolean star;
         double sort;
     }
 
@@ -24,6 +26,7 @@ final class Today {
         final Task task;
         final int depth;
 
+        /** task 가 없으면 고른 3개와 나머지를 나누는 줄 */
         Row(Task task, int depth) {
             this.task = task;
             this.depth = depth;
@@ -55,6 +58,26 @@ final class Today {
             else streak = 0;
         }
         return streak;
+    }
+
+    /** 고른 할 일과 그 하위를 맨 위에, 나머지는 나누는 줄 아래에 */
+    static List<Row> sections(List<Task> tasks) {
+        Set<String> lifted = new HashSet<>();
+        for (Task t : tasks) if (t.star) lifted.add(t.id);
+        if (lifted.isEmpty()) return rows(tasks);
+        for (boolean more = true; more; ) {
+            more = false;
+            for (Task t : tasks) if (lifted.contains(t.parent) && lifted.add(t.id)) more = true;
+        }
+        List<Task> top = new ArrayList<>();
+        List<Task> rest = new ArrayList<>();
+        for (Task t : tasks) (lifted.contains(t.id) ? top : rest).add(t);
+        List<Row> out = rows(top);
+        if (!rest.isEmpty()) {
+            out.add(new Row(null, 0));
+            out.addAll(rows(rest));
+        }
+        return out;
     }
 
     /** 전부 끝난 묶음은 아래로. 하위는 상위 바로 밑에 놓은 순서대로, 연속 계획은 이어서 */

@@ -71,7 +71,7 @@ public class SyncJob extends JobService {
             int hour = settings.length() > 0 ? settings.getJSONObject(0).getInt("day_start_hour") : 2;
             JSONArray checkins = api.get("checkins?select=date&order=date.desc&limit=1000");
             LocalDate today = Today.date(System.currentTimeMillis(), hour, java.time.ZoneId.systemDefault());
-            JSONArray tasks = api.get("tasks?select=id,title,status,scheduled_date,parent_id,after_id,sort_order,created_at"
+            JSONArray tasks = api.get("tasks?select=id,title,status,scheduled_date,parent_id,after_id,sort_order,created_at,star_on"
                     + "&scale=eq.day&status=in.(todo,done)&scheduled_date=in.(" + today + "," + today.plusDays(1) + ")");
             JSONArray overdue = api.get("tasks?select=id&scale=eq.day&status=eq.todo&scheduled_date=lt." + today + "&limit=1000");
             store.saveData(hour, checkins, tasks, overdue);

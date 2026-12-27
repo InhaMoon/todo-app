@@ -1,17 +1,19 @@
-import { memo, useMemo, useState } from 'react'
+import { memo, useMemo, useRef, useState } from 'react'
 import type { Actions } from '../hooks/useAppData'
 import { useRowDrop } from '../hooks/useRowDrop'
 import { COLUMN_BOX, buildColumn, type Ghost, type Row } from '../lib/column'
 import { monthDay, parseDate, relativeShort, weekdayRel } from '../lib/dates'
-import { setDrag } from '../lib/dnd'
+import { getDrag, setDrag } from '../lib/dnd'
 import { useRecentDrops } from '../lib/drops'
 import { loadDraft, saveDraft } from '../lib/drafts'
+import { STAR_MAX, isStar, starFamily } from '../lib/star'
 import type { Tree } from '../lib/tree'
 import type { Task } from '../lib/types'
 import { arrowTone } from '../lib/tones'
 import { DropLine, DropZones } from './DropHint'
 import { FamilyCard, RowShell } from './Family'
-import { IconArrowRight } from './Icons'
+import { IconArrowRight, IconChevronDown } from './Icons'
+import { StarBox } from './Stars'
 import SyncScroll from './SyncScroll'
 import TaskItem from './TaskItem'
 
@@ -36,18 +38,77 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
   }
   const { items: recent } = useRecentDrops()
 
-  const col = useMemo(() => buildColumn(tasks, ghosts, tree), [tasks, ghosts, tree])
+  const isToday = date === today
+  const isPast = date < today
+  const content = useRef<HTMLDivElement>(null)
+  /** 3개를 다 고르면 나머지는 접어 둔다 */
+  const [unfolded, setUnfolded] = useState(false)
+  const [overStar, setOverStar] = useState(false)
+
+  const { col, top, picks } = useMemo(() => {
+    const lifted = isPast ? new Set<string>() : starFamily(tasks)
+    return {
+      picks: isPast ? [] : tasks.filter(isStar),
+      top: lifted.size
+        ? buildColumn(
+            tasks.filter((t) => lifted.has(t.id)),
+            [],
+            tree,
+          )
+        : null,
+      col: buildColumn(lifted.size ? tasks.filter((t) => !lifted.has(t.id)) : tasks, ghosts, tree),
+    }
+  }, [tasks, ghosts, tree, isPast])
   const { body, drop, handlers } = useRowDrop(col, date, tree, actions)
-  const todo = col.blocks.flatMap((b) =>
+  const full = picks.length >= STAR_MAX
+  const folded = full && !unfolded
+  const todo = [...(top?.blocks ?? []), ...col.blocks].flatMap((b) =>
     b.rows.filter((x) => !x.ghost && x.task.status === 'todo' && !recent.has(x.id)).map((x) => x.task),
   )
   const done = tasks.filter((t) => t.status === 'done')
   const dropped = tasks.filter((t) => t.status === 'dropped')
   const total = todo.length + done.length
   const pct = total ? Math.round((done.length / total) * 100) : 0
-  const isToday = date === today
-  const isPast = date < today
   const d = parseDate(date)
+  const rest = col.blocks.flatMap((b) => b.rows.filter((x) => !x.ghost))
+  const showBox = picks.length > 0 || (isToday && todo.length > 0)
+
+  /** 오늘의 3 위에 놓으면 고른 것이 된다 */
+  const starDrop = {
+    onDragOver: (e: React.DragEvent) => {
+      const g = getDrag()
+      const t = g && !g.ghost && !g.plan ? tree.byId.get(g.id) : undefined
+      e.stopPropagation()
+      const ok = !!t && t.status === 'todo' && t.scale === 'day' && (!full || (isStar(t) && t.scheduled_date === date))
+      if (ok) e.preventDefault()
+      if (ok !== overStar) setOverStar(ok)
+    },
+    onDragLeave: (e: React.DragEvent) => {
+      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOverStar(false)
+    },
+    onDrop: (e: React.DragEvent) => {
+      e.preventDefault()
+      e.stopPropagation()
+      const t = tree.byId.get(getDrag()?.id ?? '')
+      setOverStar(false)
+      setDrag(null)
+      if (!t || (isStar(t) && t.scheduled_date === date)) return
+      if (t.scheduled_date !== date) actions.moveTask(t, date)
+      actions.patchTask(t.id, { star_on: date })
+    },
+  }
+  /** 오늘의 3에서 아래 목록으로 끌어 내리면 빠진다 */
+  const listDrop = {
+    ...handlers,
+    onDragEnter: () => {
+      if (folded) setUnfolded(true)
+    },
+    onDrop: (e: React.DragEvent) => {
+      const t = tree.byId.get(getDrag()?.id ?? '')
+      if (drop && t && isStar(t) && t.scheduled_date === date) actions.setStar(t, false)
+      handlers.onDrop(e)
+    },
+  }
 
   function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -55,6 +116,7 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
     if (!t) return
     actions.addTask(t, date)
     setTitle('')
+    if (full) setUnfolded(true)
   }
 
   const ghostRow = (row: Row, g: Ghost) => (
@@ -87,7 +149,7 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
   return (
     <section
       data-date={date}
-      {...handlers}
+      {...listDrop}
       className={`${COLUMN_BOX} ${
         isToday ? 'border-accent/60 bg-today' : 'border-line bg-paper'
       } ${drop ? 'outline-2 outline-accent' : ''}`}
@@ -138,28 +200,85 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
         </button>
       )}
 
-      <SyncScroll contentRef={body}>
-        {drop && drop.mode === 'line' && <DropLine y={drop.y} left={drop.left} release={drop.release} />}
-        {drop && drop.mode !== 'line' && (
-          <div className="pointer-events-none absolute right-0 z-20" style={{ top: drop.y, left: drop.left, height: drop.h }}>
-            <DropZones mode={drop.mode} own={drop.own} />
+      <SyncScroll contentRef={content}>
+        {showBox && (
+          <div {...starDrop} className={overStar ? 'rounded-2xl outline-2 outline-accent' : ''}>
+            <StarBox
+              title={isToday ? '오늘의 3' : '이날의 3'}
+              picked={Math.min(STAR_MAX, picks.length)}
+              done={picks.filter((t) => t.status === 'done').length}
+            >
+              {top && (
+                <ul className="space-y-1.5">
+                  {top.blocks.map((b) => (
+                    <FamilyCard key={b.key} block={b} today={today} onOpen={onOpen}>
+                      {b.rows.map((row) => {
+                        const on = isStar(row.task)
+                        return (
+                          <TaskItem
+                            key={row.id}
+                            row={row}
+                            today={today}
+                            actions={actions}
+                            onOpen={onOpen}
+                            big={on}
+                            star={on ? 'on' : undefined}
+                          />
+                        )
+                      })}
+                    </FamilyCard>
+                  ))}
+                </ul>
+              )}
+            </StarBox>
           </div>
         )}
-        {col.blocks.length > 0 && (
-          <ul className="space-y-1.5">
-            {col.blocks.map((b) => (
-              <FamilyCard key={b.key} block={b} today={today} onOpen={onOpen}>
-                {b.rows.map((row) =>
-                  row.ghost ? (
-                    ghostRow(row, row.ghost)
-                  ) : (
-                    <TaskItem key={row.id} row={row} today={today} actions={actions} onOpen={onOpen} />
-                  ),
-                )}
-              </FamilyCard>
-            ))}
-          </ul>
+        {full && rest.length > 0 && (
+          <button
+            onClick={() => setUnfolded((v) => !v)}
+            aria-expanded={!folded}
+            className="flex w-full items-center gap-1.5 rounded-xl px-2 py-2.5 text-sm text-sub hover:bg-card hover:text-ink"
+          >
+            <IconChevronDown className={`h-4 w-4 transition-transform ${folded ? '-rotate-90' : ''}`} />
+            <span className="font-semibold">여유 되면</span>
+            <span className="text-xs">
+              {rest.filter((x) => x.task.status === 'done').length}/{rest.length}
+            </span>
+          </button>
         )}
+        <div ref={body} className="relative space-y-1.5">
+          {drop && drop.mode === 'line' && <DropLine y={drop.y} left={drop.left} release={drop.release} />}
+          {drop && drop.mode !== 'line' && (
+            <div
+              className="pointer-events-none absolute right-0 z-20"
+              style={{ top: drop.y, left: drop.left, height: drop.h }}
+            >
+              <DropZones mode={drop.mode} own={drop.own} />
+            </div>
+          )}
+          {!folded && col.blocks.length > 0 && (
+            <ul className="space-y-1.5">
+              {col.blocks.map((b) => (
+                <FamilyCard key={b.key} block={b} today={today} onOpen={onOpen}>
+                  {b.rows.map((row) =>
+                    row.ghost ? (
+                      ghostRow(row, row.ghost)
+                    ) : (
+                      <TaskItem
+                        key={row.id}
+                        row={row}
+                        today={today}
+                        actions={actions}
+                        onOpen={onOpen}
+                        star={isToday && !full && row.task.status === 'todo' ? 'off' : undefined}
+                      />
+                    ),
+                  )}
+                </FamilyCard>
+              ))}
+            </ul>
+          )}
+        </div>
         {total === 0 && ghosts.length === 0 && dropped.length === 0 && (
           <p className="px-1 pt-6 text-center text-xs text-sub">
             {isPast ? '기록 없음' : `${monthDay(date)}에 할 일을 추가하거나 다른 날에서 끌어다 놓으세요`}

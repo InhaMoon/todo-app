@@ -72,6 +72,17 @@ export const IconShield = (p: P) => (
     <path d="M12 2.500l8 3v6c0 5-3.400 8.500-8 10-4.600-1.500-8-5-8-10v-6z" fill="currentColor" />
   </svg>
 )
+export const IconStar = ({ className, hollow }: P & { hollow?: boolean }) => (
+  <svg viewBox="0 0 24 24" className={className ?? 'h-4 w-4'} aria-hidden="true">
+    <path
+      d="M12 3.200l2.700 5.600 6.100.8-4.500 4.200 1.100 6.100L12 16.900l-5.400 3 1.100-6.100-4.500-4.200 6.100-.8z"
+      fill={hollow ? 'none' : 'currentColor'}
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinejoin="round"
+    />
+  </svg>
+)
 export const IconPlus = (p: P) => (
   <Svg {...p}>
     <path d="M12 5v14M5 12h14" />

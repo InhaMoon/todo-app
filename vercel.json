@@ -1,0 +1,3 @@
+{
+  "redirects": [{ "source": "/todomino.apk", "destination": "/todomino-1.4.apk", "permanent": false }]
+}

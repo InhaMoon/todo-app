@@ -301,6 +301,7 @@ export function useAppData(userId: string) {
         updated_at: ts,
         deleted_at: null,
         repeat_id: null,
+        star_on: null,
       }
       setTasks((prev) => [...prev, t])
       const plain = p.scale === 'day' && !p.parent_id
@@ -403,6 +404,13 @@ export function useAppData(userId: string) {
       patchLocal(id, patch)
       enqueue(id, () => apiUpdateTask(id, patch))
     }
+
+    /** 오늘의 3으로 고르거나 뺀다 */
+    const setStar = (task: Task, on: boolean) => patchTask(task.id, { star_on: on ? task.scheduled_date : null })
+
+    /** 날짜 없는 할 일을 주간·월간·연간 계획으로 바꾼다 */
+    const toPlan = (task: Task, scale: Scale, key: string, parentId: string | null) =>
+      patchTask(task.id, { scale, ...periodPatch(scale, key), parent_id: parentId, sort_order: endSort() })
 
     const moveMany = (list: Task[], to: string | null) => {
       for (const t of list) moveTask(t, to)
@@ -518,6 +526,8 @@ export function useAppData(userId: string) {
       undoDelete,
       purgeTask,
       patchTask,
+      setStar,
+      toPlan,
       checkIn,
       saveRepeat,
       stopRepeat,

@@ -24,6 +24,8 @@ export interface Task {
   deleted_at: string | null
   /** 반복 규칙이 만든 항목 */
   repeat_id: string | null
+  /** 이 날짜의 "오늘의 3"으로 고름. 다른 날로 옮기면 효력이 없다 */
+  star_on: string | null
 }
 
 /** 반복 규칙: 매주 정한 요일(0 = 일요일) 또는 매월 정한 날짜 */

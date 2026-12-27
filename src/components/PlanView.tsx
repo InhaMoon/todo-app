@@ -128,7 +128,8 @@ export default function PlanView({ tasks, tree, stats, today, actions, onOpen, o
     if (!d || !me) return null
     const r = e.currentTarget.getBoundingClientRect()
     const right = e.clientX >= r.left + r.width / 2
-    if (me.id === t.id) return linkedTo(me) ? { id: t.id, zone: pulledRight(d, e.clientX, r) ? 'release' : 'keep' } : null
+    if (me.id === t.id)
+      return linkedTo(me) ? { id: t.id, zone: pulledRight(d, e.clientX, r) ? 'release' : 'keep' } : null
     if (descendants(tree, me.id).has(t.id) || !canHold(t, me)) return null
     if (me.after_id === t.id && right) return { id: t.id, zone: 'release' }
     if (t.scale !== me.scale) return me.parent_id === t.id ? null : { id: t.id, zone: 'hold' }
@@ -376,7 +377,10 @@ export default function PlanView({ tasks, tree, stats, today, actions, onOpen, o
         </div>
       </details>
 
-      <div {...slot('year', year)} className={`mb-2 rounded-2xl border border-line bg-card/60 p-2 md:p-3 ${lit(`${year}year`)}`}>
+      <div
+        {...slot('year', year)}
+        className={`mb-2 rounded-2xl border border-line bg-card/60 p-2 md:p-3 ${lit(`${year}year`)}`}
+      >
         <div className="mb-2 flex items-center md:gap-1">
           <PageButton label="이전 해" onClick={() => setMonth(shiftKey('year', year, -1).slice(0, 4) + month.slice(4))}>
             <IconChevronLeft />

@@ -168,6 +168,25 @@ public class WidgetTest {
     }
 
     @Test
+    @Config(qualifiers = "ko-w411dp-h891dp-xhdpi")
+    public void showsPickedThreeFirst() throws Exception {
+        tasks.getJSONObject(1).put("star_on", today.toString());
+        tasks.getJSONObject(4).put("star_on", today.toString());
+        tasks.getJSONObject(0).put("star_on", today.minusDays(1).toString());
+        tasks.put(task("g", "빨래", "todo", today, null, null, 6)).put(task("h", "책 읽기", "todo", today, null, null, 7));
+        signInAndSync();
+        assertTrue(log.stream().anyMatch(l -> l.contains("created_at,star_on")));
+        java.util.function.Supplier<String> now = () -> Today.sections(store.tasks()).stream()
+                .map(r -> r.task == null ? "|" : r.task.id + (r.task.star ? "*" : "")).collect(Collectors.joining(" "));
+        assertEquals("하위는 함께, 어제 고른 별은 무효", "a* b c e* | g h d", now.get());
+        store.setDone("e", true);
+        View v = draw("three", true, true, 340, 420);
+        assertEquals("★ 1/2  ·  2/7", ((TextView) v.findViewById(R.id.count)).getText().toString());
+        assertEquals(8, ((ListView) v.findViewById(R.id.list)).getAdapter().getCount());
+        draw("three-narrow", false, true, 160, 260);
+    }
+
+    @Test
     public void registersPushOnceAndUnregistersOnSignOut() throws Exception {
         signInAndSync();
         assertEquals("주소가 없으면 먼저 요청", 1, enrolled);

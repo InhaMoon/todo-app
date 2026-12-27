@@ -1,12 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { supabase } from '../lib/supabase'
 import { celebrate, celebrateTask, justTouched } from '../lib/celebrate'
 import { addDays, computeStreak, weekStart, weekdayKo } from '../lib/dates'
-import { setSound, soundOn } from '../lib/sound'
 import { useAppData } from '../hooks/useAppData'
 import { SCALE_LABEL, buildTree, computeStats, descendants } from '../lib/tree'
+import { STAR_MAX, isStar } from '../lib/star'
 import { RecentDropsContext, UNDO_MS } from '../lib/drops'
-import { THEMES, applyTheme, loadTheme } from '../lib/theme'
 import type { Task } from '../lib/types'
 import TodayView from './TodayView'
 import PlanView from './PlanView'
@@ -14,7 +12,9 @@ import NodeSheet from './NodeSheet'
 import BacklogView from './BacklogView'
 import Celebration from './Celebration'
 import CleanupModal from './CleanupModal'
+import Guide from './Guide'
 import Logo from './Logo'
+import Settings from './Settings'
 import StatsView from './StatsView'
 import StreakCard from './StreakCard'
 
@@ -28,12 +28,12 @@ interface Ask {
 export default function Main({ userId, email }: { userId: string; email: string }) {
   const d = useAppData(userId)
   const [showSettings, setShowSettings] = useState(false)
+  const [showGuide, setShowGuide] = useState(false)
   const [tab, setTab] = useState<'planner' | 'plan' | 'backlog' | 'stats'>('planner')
   /** 장기계획의 달력에서 고른 날짜. 없으면 오늘 */
   const [startDate, setStartDate] = useState<string | null>(null)
   const [sheetId, setSheetId] = useState<string | null>(null)
   const streak = useMemo(() => computeStreak(d.checkinDates, d.today), [d.checkinDates, d.today])
-  const [sound, setSoundState] = useState(soundOn)
 
   // 방금 포기한 항목은 잠시 원래 자리에 남겨 실행 취소를 보여 준다 (저장은 이미 된 상태)
   const [recent, setRecent] = useState<ReadonlyMap<string, Task>>(() => new Map())
@@ -57,7 +57,6 @@ export default function Main({ userId, email }: { userId: string; email: string 
   const tree = useMemo(() => buildTree(tasks), [tasks])
   const stats = useMemo(() => computeStats(tree), [tree])
 
-  const [theme, setTheme] = useState(loadTheme)
   /** 하위가 남은 채로 완료·포기·삭제하려는 상위 계획 */
   const [ask, setAsk] = useState<Ask | null>(null)
 
@@ -84,6 +83,12 @@ export default function Main({ userId, email }: { userId: string; email: string 
       celebrate({ kind: 'finale', title: `${name} 달성!`, count: goal.title.length })
     } else if (mine && n === day.length && n > 1)
       celebrate({ kind: 'finale', title: `오늘 할 일 ${n}개 끝!`, count: n })
+    else {
+      const stars = day.filter(isStar)
+      const now = stars.filter((t) => list.some((x) => x.id === t.id))
+      if (now.length && stars.length === STAR_MAX && stars.every((t) => t.status === 'done' || now.includes(t)))
+        celebrate({ kind: 'finale', title: '오늘의 3 완료!', count: n })
+    }
   }, [])
 
   const timers = useRef(new Map<string, number>())
@@ -166,7 +171,10 @@ export default function Main({ userId, email }: { userId: string; email: string 
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
       if (ask) setAsk(null)
       else if (sheetId) setSheetId(null)
-      else setShowSettings(false)
+      else {
+        setShowSettings(false)
+        setShowGuide(false)
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -285,80 +293,18 @@ export default function Main({ userId, email }: { userId: string; email: string 
         )}
 
         {showSettings && (
-          <div
-            className="fixed inset-0 z-30 flex items-center justify-center bg-black/40 p-4"
-            onClick={() => setShowSettings(false)}
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-sm space-y-4 rounded-2xl bg-card p-5 text-sm shadow-xl"
-            >
-              <div className="flex items-center justify-between">
-                <h2 className="text-base font-bold">설정</h2>
-                <button onClick={() => setShowSettings(false)} className="rounded-lg px-2 py-1 text-sub hover:bg-paper">
-                  닫기
-                </button>
-              </div>
-              <div className="text-sub">{email}</div>
-              <label className="flex items-center justify-between gap-2">
-                하루 시작 시각
-                <select
-                  value={d.dayStartHour}
-                  onChange={(e) => d.actions.saveDayStart(Number(e.target.value))}
-                  className="rounded border border-line bg-paper px-2 py-1.5"
-                >
-                  {Array.from({ length: 24 }, (_, h) => (
-                    <option key={h} value={h}>
-                      {String(h).padStart(2, '0')}:00
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="flex items-center justify-between gap-2">
-                효과음
-                <input
-                  type="checkbox"
-                  checked={sound}
-                  onChange={(e) => {
-                    setSound(e.target.checked)
-                    setSoundState(e.target.checked)
-                  }}
-                  className="h-5 w-5 accent-accent"
-                />
-              </label>
-              <div className="space-y-2">
-                <p>테마</p>
-                <div className="grid grid-cols-5 gap-1.5">
-                  {THEMES.map((t) => (
-                    <button
-                      key={t.id}
-                      onClick={() => {
-                        applyTheme(t.id)
-                        setTheme(t.id)
-                      }}
-                      aria-pressed={theme === t.id}
-                      className={`rounded-xl border-2 p-1.5 text-xs ${
-                        theme === t.id ? 'border-accent font-bold' : 'border-line text-sub hover:text-ink'
-                      }`}
-                    >
-                      <span
-                        className="mb-1 flex h-9 items-center justify-center gap-1 rounded-lg border border-line"
-                        style={{ background: t.swatch[0] }}
-                      >
-                        <span className="h-3 w-3 rounded-full" style={{ background: t.swatch[1] }} />
-                        <span className="h-3 w-3 rounded-full" style={{ background: t.swatch[2] }} />
-                      </span>
-                      {t.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <button onClick={() => void supabase.auth.signOut()} className="text-danger">
-                로그아웃
-              </button>
-            </div>
-          </div>
+          <Settings
+            email={email}
+            dayStartHour={d.dayStartHour}
+            onDayStart={d.actions.saveDayStart}
+            onGuide={() => {
+              setShowSettings(false)
+              setShowGuide(true)
+            }}
+            onClose={() => setShowSettings(false)}
+          />
         )}
+        {showGuide && <Guide onClose={() => setShowGuide(false)} />}
 
         {d.error && (
           <div className="flex items-center justify-between bg-warn/10 px-4 py-2 text-sm text-warn">

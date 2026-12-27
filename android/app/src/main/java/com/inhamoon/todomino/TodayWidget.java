@@ -113,15 +113,18 @@ public class TodayWidget extends AppWidgetProvider {
             v.addView(R.id.week, day);
         }
 
-        List<Today.Row> rows = Today.rows(store.tasks());
-        long done = rows.stream().filter(r -> r.task.done).count();
+        List<Today.Task> tasks = store.tasks();
+        List<Today.Row> rows = Today.sections(tasks);
+        long done = tasks.stream().filter(t -> t.done).count();
+        long stars = tasks.stream().filter(t -> t.star).count();
+        long starsDone = tasks.stream().filter(t -> t.star && t.done).count();
         int dow = today.getDayOfWeek().getValue() % 7;
         v.setTextViewText(R.id.date, "오늘 " + today.getMonthValue() + "/" + today.getDayOfMonth() + (wide ? " " + WEEK_KO.charAt(dow) + "요일" : ""));
-        v.setTextViewText(R.id.count, rows.isEmpty() ? "" : done + "/" + rows.size());
+        v.setTextViewText(R.id.count, tasks.isEmpty() ? "" : (stars > 0 ? "★ " + starsDone + "/" + stars + "  ·  " : "") + done + "/" + tasks.size());
 
         RemoteViews.RemoteCollectionItems.Builder items = new RemoteViews.RemoteCollectionItems.Builder()
-                .setHasStableIds(true).setViewTypeCount(1);
-        for (Today.Row r : rows.subList(0, Math.min(MAX_ROWS, rows.size()))) items.addItem(r.task.id.hashCode(), row(context, r));
+                .setHasStableIds(true).setViewTypeCount(2);
+        for (Today.Row r : rows.subList(0, Math.min(MAX_ROWS, rows.size()))) items.addItem(r.task == null ? 0 : r.task.id.hashCode(), row(context, r));
         v.setRemoteAdapter(R.id.list, items.build());
 
         String empty = !store.signedIn() ? "눌러서 로그인하면 할 일이 표시됩니다"
@@ -142,12 +145,15 @@ public class TodayWidget extends AppWidgetProvider {
     }
 
     private static RemoteViews row(Context context, Today.Row r) {
+        if (r.task == null) return new RemoteViews(context.getPackageName(), R.layout.divider);
         RemoteViews v = new RemoteViews(context.getPackageName(), R.layout.row);
         boolean done = r.task.done;
         v.setTextViewText(R.id.text, r.task.title);
         v.setColor(R.id.text, "setTextColor", done ? R.color.sub : R.color.ink);
         v.setInt(R.id.text, "setPaintFlags", Paint.ANTI_ALIAS_FLAG | (done ? Paint.STRIKE_THRU_TEXT_FLAG : 0));
-        v.setInt(R.id.row, "setBackgroundResource", done ? R.drawable.bg_row_done : R.drawable.bg_row);
+        v.setTextViewTextSize(R.id.text, TypedValue.COMPLEX_UNIT_SP, r.task.star ? 18 : 15);
+        v.setViewVisibility(R.id.star, r.task.star ? View.VISIBLE : View.GONE);
+        v.setInt(R.id.row, "setBackgroundResource", done ? R.drawable.bg_row_done : r.task.star ? R.drawable.bg_row_star : R.drawable.bg_row);
         v.setImageViewResource(R.id.check, done ? R.drawable.ic_check_on : R.drawable.ic_check_off);
         v.setContentDescription(R.id.check, r.task.title + (done ? " 완료 취소" : " 완료"));
         v.setViewLayoutMargin(R.id.row, RemoteViews.MARGIN_START, 18 * Math.min(r.depth, 4), TypedValue.COMPLEX_UNIT_DIP);

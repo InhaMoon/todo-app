@@ -6,6 +6,7 @@ import { setDrag } from '../lib/dnd'
 import type { Task } from '../lib/types'
 import UndoDrop from './UndoDrop'
 import { BeforeLabel, RowShell } from './Family'
+import { StarButton } from './Stars'
 import { IconCheck, IconRepeat } from './Icons'
 
 interface Props {
@@ -13,9 +14,13 @@ interface Props {
   today: string
   actions: Actions
   onOpen: (t: Task) => void
+  /** 별 단추: 고름 / 고를 수 있음. 없으면 보이지 않는다 */
+  star?: 'on' | 'off'
+  /** 오늘의 3으로 고른 항목은 크게 */
+  big?: boolean
 }
 
-function TaskItem({ row, today, actions, onOpen }: Props) {
+function TaskItem({ row, today, actions, onOpen, star, big }: Props) {
   const task = row.task
   const dropped = useRecentDrops().items.has(task.id)
   const isDone = task.status === 'done'
@@ -47,16 +52,16 @@ function TaskItem({ row, today, actions, onOpen }: Props) {
         <button
           onClick={() => actions.toggleDone(task)}
           aria-label={isDone ? '완료 취소' : '완료'}
-          className={`relative flex h-6 w-6 shrink-0 before:absolute before:-inset-2.5 before:content-[''] items-center justify-center rounded-full border-2 transition-all duration-150 active:scale-90 ${
+          className={`relative flex ${big ? 'h-8 w-8' : 'h-6 w-6'} shrink-0 before:absolute before:-inset-2.5 before:content-[''] items-center justify-center rounded-full border-2 transition-all duration-150 active:scale-90 ${
             isDone ? 'border-accent bg-accent text-on-accent' : 'border-sub/50 hover:border-accent'
           }`}
         >
-          {isDone && <IconCheck className="h-3.5 w-3.5" />}
+          {isDone && <IconCheck className={big ? 'h-5 w-5' : 'h-3.5 w-3.5'} />}
         </button>
 
         <button onClick={() => onOpen(task)} className="min-w-0 flex-1 py-1 text-left">
           <span
-            className={`block break-words text-[15px] leading-snug ${
+            className={`block break-words leading-snug ${big ? 'text-lg font-bold' : 'text-[15px]'} ${
               isDone ? 'text-ink/65 line-through' : row.blocked ? 'text-sub' : ''
             }`}
           >
@@ -70,6 +75,7 @@ function TaskItem({ row, today, actions, onOpen }: Props) {
           )}
           {row.before && <BeforeLabel task={row.before} today={today} />}
         </button>
+        {star && <StarButton on={star === 'on'} onClick={() => actions.setStar(task, star === 'off')} />}
       </div>
     </RowShell>
   )
@@ -92,5 +98,11 @@ function sameRow(a: Row, b: Row) {
 
 export default memo(
   TaskItem,
-  (a, b) => sameRow(a.row, b.row) && a.today === b.today && a.actions === b.actions && a.onOpen === b.onOpen,
+  (a, b) =>
+    sameRow(a.row, b.row) &&
+    a.today === b.today &&
+    a.actions === b.actions &&
+    a.onOpen === b.onOpen &&
+    a.star === b.star &&
+    a.big === b.big,
 )

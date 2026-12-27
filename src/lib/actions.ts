@@ -43,6 +43,8 @@ export type TaskPatch = Partial<
     | 'completed_at'
     | 'deleted_at'
     | 'repeat_id'
+    | 'star_on'
+    | 'scale'
   >
 >
 

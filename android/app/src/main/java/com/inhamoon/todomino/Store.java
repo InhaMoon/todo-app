@@ -152,6 +152,7 @@ final class Store {
             t.after = o.isNull("after_id") ? null : o.optString("after_id");
             t.created = o.optString("created_at");
             t.sort = o.optDouble("sort_order", 0);
+            t.star = today.equals(o.optString("star_on"));
             JSONObject p = pending.optJSONObject(t.id);
             t.done = "done".equals(p != null ? p.optString("status") : o.optString("status"));
             out.add(t);

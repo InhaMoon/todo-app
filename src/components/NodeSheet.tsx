@@ -12,10 +12,20 @@ import {
   type Stat,
   type Tree,
 } from '../lib/tree'
+import { STAR_MAX, isStar } from '../lib/star'
 import type { Repeat, Task } from '../lib/types'
 import AddChild from './AddChild'
 import RepeatPicker from './RepeatPicker'
-import { IconArrowRight, IconChevronLeft, IconChevronRight, IconFlag, IconInbox, IconPlus, IconX } from './Icons'
+import {
+  IconArrowRight,
+  IconChevronLeft,
+  IconChevronRight,
+  IconFlag,
+  IconInbox,
+  IconPlus,
+  IconStar,
+  IconX,
+} from './Icons'
 
 interface Props {
   taskId: string
@@ -129,6 +139,10 @@ function SheetBody({ task, tasks, repeats, tree, stats, today, actions, onOpen, 
       : periodKey
         ? { key: shiftKey(task.scale, periodKey, 1), label: '다음 기간으로 이월' }
         : null
+
+  const starred = isStar(task)
+  const canStar =
+    !!day && day >= today && (starred || tasks.filter((t) => isStar(t) && t.scheduled_date === day).length < STAR_MAX)
 
   const run = (fn: () => void) => {
     fn()
@@ -343,6 +357,15 @@ function SheetBody({ task, tasks, repeats, tree, stats, today, actions, onOpen, 
             </button>
           ) : (
             <>
+              {canStar && task.status !== 'done' && (
+                <FootBtn
+                  label={starred ? '오늘의 3에서 빼기' : '오늘의 3으로 고르기'}
+                  on={starred}
+                  onClick={() => actions.setStar(task, !starred)}
+                >
+                  <IconStar className="h-5 w-5" hollow={!starred} />
+                </FootBtn>
+              )}
               {task.status !== 'done' && (
                 <FootBtn label="세부 계획 추가" on={adding} onClick={() => setAdding((v) => !v)}>
                   <IconPlus className="h-5 w-5" />

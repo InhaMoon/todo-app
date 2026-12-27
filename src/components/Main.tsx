@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { celebrate, celebrateTask, justTouched } from '../lib/celebrate'
 import { addDays, computeStreak, weekStart, weekdayKo } from '../lib/dates'
-import { useAppData, type NewNode } from '../hooks/useAppData'
+import { useAppData, type Actions, type NewNode } from '../hooks/useAppData'
 import { useTabDrag } from '../hooks/useTabDrag'
 import { SCALE_LABEL, buildTree, computeStats, descendants } from '../lib/tree'
-import { isStar, kidsOnDay, pickStars } from '../lib/star'
+import { STAR_MAX, isStar, kidsOnDay, pickStars } from '../lib/star'
 import { RecentDropsContext, UNDO_MS } from '../lib/drops'
+import type { TaskPatch } from '../lib/actions'
 import type { Task } from '../lib/types'
 import TodayView from './TodayView'
 import PlanView from './PlanView'
@@ -16,10 +17,12 @@ import CleanupModal from './CleanupModal'
 import Guide from './Guide'
 import Logo from './Logo'
 import Settings from './Settings'
+import AttendCard from './AttendCard'
+import { IconX } from './Icons'
 import StatsView from './StatsView'
 import StreakCard from './StreakCard'
 
-const TABS = ['planner', 'plan', 'backlog', 'stats'] as const
+const TABS = ['planner', 'plan', 'backlog'] as const
 type Tab = (typeof TABS)[number]
 
 interface Ask {
@@ -33,6 +36,7 @@ export default function Main({ userId, email }: { userId: string; email: string 
   const d = useAppData(userId)
   const [showSettings, setShowSettings] = useState(false)
   const [showGuide, setShowGuide] = useState(false)
+  const [showStats, setShowStats] = useState(false)
   const [tab, setTab] = useState<Tab>('planner')
   /** 장기계획의 달력에서 고른 날짜. 없으면 오늘 */
   const [startDate, setStartDate] = useState<string | null>(null)
@@ -72,7 +76,10 @@ export default function Main({ userId, email }: { userId: string; email: string 
   const picks = useMemo(() => pickStars(todayList), [todayList])
   const todayDone = todayList.filter((t) => t.status === 'done').length
   const latest = useRef({ tree, recent, todayList })
+  /** 방금 옮겨서 아직 tree 에 반영되지 않은 날짜 */
+  const moved = useRef(new Map<string, string | null>())
   useEffect(() => {
+    moved.current.clear()
     latest.current = { tree, recent, todayList }
   }, [tree, recent, todayList])
 
@@ -85,14 +92,16 @@ export default function Main({ userId, email }: { userId: string; email: string 
     const goal = list.findLast((t) => t.scale !== 'day')
     if (goal) {
       const name = goal.scale === 'life' ? '인생 목표' : `${SCALE_LABEL[goal.scale]}간 계획`
-      celebrate({ kind: 'finale', title: `${name} 달성!`, count: goal.title.length })
+      celebrate({ kind: 'finale', what: 'goal', title: `${name} 달성!`, count: goal.title.length })
     } else if (mine && n === day.length && n > 1)
-      celebrate({ kind: 'finale', title: `오늘 할 일 ${n}개 끝!`, count: n })
+      celebrate({ kind: 'finale', what: 'day', title: `오늘 할 일 ${n}개 끝!`, count: n })
     else {
-      const { list: stars, full } = pickStars(day)
-      const now = stars.filter((t) => list.some((x) => x.id === t.id))
-      if (now.length && full && stars.every((t) => t.status === 'done' || now.includes(t)))
-        celebrate({ kind: 'finale', title: 'Top 3 완료!', count: n })
+      const stars = pickStars(day).list
+      const before = stars.filter((t) => t.status === 'done').length
+      const now = stars.filter((t) => t.status !== 'done' && list.some((x) => x.id === t.id)).length
+      // 별이 3개보다 많아도 3개째를 끝내는 순간에 축하한다
+      if (before < STAR_MAX && before + now >= STAR_MAX)
+        celebrate({ kind: 'finale', what: 'top', title: 'Top 3 완료!', count: n })
     }
   }, [])
 
@@ -131,8 +140,39 @@ export default function Main({ userId, email }: { userId: string; email: string 
         return c && (openOnly ? c.status === 'todo' : c.status !== 'dropped') && !recent.has(k) ? [c] : []
       })
     }
+    /** 별이 붙은 상위 아래로, 같은 날에 새로 들어온 하위에도 별을 붙인다 */
+    const join = (id: string, parentId: string | null | undefined, date: string | null) => {
+      const { tree } = latest.current
+      const t = tree.byId.get(id)
+      const up = parentId ? tree.byId.get(parentId) : undefined
+      if (t?.scale === 'day' && date && up && isStar(up) && up.scheduled_date === date)
+        d.actions.setStar(t, true, date, kidsOnDay(tree, id, date))
+    }
+    const dateOf = (id: string) =>
+      moved.current.has(id)
+        ? (moved.current.get(id) ?? null)
+        : (latest.current.tree.byId.get(id)?.scheduled_date ?? null)
+    const moveTask: Actions['moveTask'] = (t, to, ...rest) => {
+      d.actions.moveTask(t, to, ...rest)
+      moved.current.set(t.id, to)
+      join(t.id, t.parent_id, to)
+    }
     return {
       ...d.actions,
+      moveTask,
+      moveMany: (list: Task[], to: string | null) => list.forEach((t) => moveTask(t, to)),
+      setPeriod: (t: Task, key: string | null) => {
+        d.actions.setPeriod(t, key)
+        join(t.id, t.parent_id, key)
+      },
+      setParent: (t: Task, parentId: string | null) => {
+        d.actions.setParent(t, parentId)
+        join(t.id, parentId, t.scheduled_date)
+      },
+      patchTask: (id: string, patch: TaskPatch) => {
+        d.actions.patchTask(id, patch)
+        if (patch.parent_id) join(id, patch.parent_id, dateOf(id))
+      },
       // 별은 같은 날의 하위까지 함께 붙이고 뗀다
       setStar: (t: Task, on: boolean, date = t.scheduled_date) =>
         d.actions.setStar(t, on, date, kidsOnDay(latest.current.tree, t.id, date)),
@@ -186,6 +226,7 @@ export default function Main({ userId, email }: { userId: string; email: string 
       else {
         setShowSettings(false)
         setShowGuide(false)
+        setShowStats(false)
       }
     }
     window.addEventListener('keydown', onKey)
@@ -278,8 +319,6 @@ export default function Main({ userId, email }: { userId: string; email: string 
         onDay={openDay}
         carrying={from !== null}
       />
-    ) : k === 'stats' ? (
-      <StatsView tasks={tasks} checkinDates={d.checkinDates} today={d.today} />
     ) : (
       <BacklogView
         tasks={backlog}
@@ -295,8 +334,8 @@ export default function Main({ userId, email }: { userId: string; email: string 
     <RecentDropsContext value={drops}>
       <div className="flex h-dvh w-full flex-col bg-paper pb-[env(safe-area-inset-bottom)] text-ink">
         <header className="flex items-center gap-1 border-b border-line px-2 py-2 md:gap-3 md:px-3">
-          <div className="hidden flex-1 md:block" />
-          <div className="flex min-w-0 flex-1 items-center justify-between gap-2 md:gap-4">
+          <div className="hidden flex-1 lg:block" />
+          <div className="flex min-w-0 flex-1 items-center justify-between gap-2 md:gap-4 lg:min-w-1/3 lg:flex-none">
             <Logo />
             <StreakCard
               streak={streak}
@@ -304,13 +343,10 @@ export default function Main({ userId, email }: { userId: string; email: string 
               today={d.today}
               done={todayDone}
               total={todayList.length}
-              overdue={overdue.length}
-              picked={picks.list.length}
-              decided={picks.decided}
-              onClean={() => setCleaned(null)}
+              onOpen={() => setShowStats(true)}
             />
           </div>
-          <div className="flex justify-end md:flex-1">
+          <div className="flex justify-end lg:flex-1">
             <button
               onClick={() => setShowSettings(true)}
               className="shrink-0 rounded-lg px-1.5 py-1.5 text-sm text-sub hover:bg-card hover:text-ink md:px-2"
@@ -326,13 +362,12 @@ export default function Main({ userId, email }: { userId: string; email: string 
               ['planner', '일일계획'],
               ['plan', '장기계획'],
               ['backlog', `대기 ${backlog.filter((t) => !recent.has(t.id)).length}`],
-              ['stats', '통계'],
             ] as const
           ).map(([k, label]) => (
             <button
               key={k}
               onClick={() => openTab(k)}
-              {...(k === 'stats' ? {} : target(k))}
+              {...target(k)}
               className={`flex-1 py-2 text-sm font-medium transition-colors md:flex-none md:px-6 ${
                 over === k ? 'bg-accent/15' : ''
               } ${tab === k ? 'text-accent' : 'text-sub hover:text-ink'}`}
@@ -381,6 +416,45 @@ export default function Main({ userId, email }: { userId: string; email: string 
             }}
             onClose={() => setShowSettings(false)}
           />
+        )}
+        {showStats && (
+          <div
+            className="fixed inset-0 z-30 flex items-center justify-center bg-black/40 md:p-4"
+            onClick={() => setShowStats(false)}
+          >
+            <div
+              role="dialog"
+              aria-label="통계"
+              onClick={(e) => e.stopPropagation()}
+              className="flex h-dvh w-full max-w-2xl flex-col bg-paper shadow-xl md:h-[90dvh] md:rounded-2xl"
+            >
+              <div className="flex items-center justify-between border-b border-line px-4 py-2">
+                <h2 className="text-base font-bold">통계</h2>
+                <button
+                  onClick={() => setShowStats(false)}
+                  aria-label="닫기"
+                  className="flex h-9 w-9 items-center justify-center rounded-lg hover:bg-card"
+                >
+                  <IconX className="h-5 w-5" />
+                </button>
+              </div>
+              <StatsView tasks={tasks} checkinDates={d.checkinDates} today={d.today}>
+                <AttendCard
+                  attended={streak.checkedToday}
+                  shields={streak.shields}
+                  done={todayDone}
+                  total={todayList.length}
+                  overdue={overdue.length}
+                  picked={picks.list.length}
+                  decided={picks.decided}
+                  onClean={() => {
+                    setShowStats(false)
+                    setCleaned(null)
+                  }}
+                />
+              </StatsView>
+            </div>
+          </div>
         )}
         {showGuide && <Guide onClose={() => setShowGuide(false)} />}
 

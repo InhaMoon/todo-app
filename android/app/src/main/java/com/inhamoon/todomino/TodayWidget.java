@@ -117,15 +117,14 @@ public class TodayWidget extends AppWidgetProvider {
         List<Today.Row> rows = Today.sections(tasks);
         long done = tasks.stream().filter(t -> t.done).count();
         Today.Picks picks = new Today.Picks(tasks);
-        int stars = picks.ids.size();
-        long starsDone = tasks.stream().filter(t -> t.done && picks.ids.contains(t.id)).count();
+        int stars = Math.min(3, picks.count);
         int dow = today.getDayOfWeek().getValue() % 7;
         v.setTextViewText(R.id.date, "오늘 " + today.getMonthValue() + "/" + today.getDayOfMonth() + (wide ? " " + WEEK_KO.charAt(dow) + "요일" : ""));
-        v.setTextViewText(R.id.count, tasks.isEmpty() ? "" : (stars > 0 ? "★ " + starsDone + "/" + stars + "  ·  " : "") + done + "/" + tasks.size());
+        v.setTextViewText(R.id.count, tasks.isEmpty() ? "" : (stars > 0 ? "★ " + picks.done + "/" + stars + "  ·  " : "") + done + "/" + tasks.size());
 
         RemoteViews.RemoteCollectionItems.Builder items = new RemoteViews.RemoteCollectionItems.Builder()
                 .setHasStableIds(true).setViewTypeCount(2);
-        for (Today.Row r : rows.subList(0, Math.min(MAX_ROWS, rows.size()))) items.addItem(r.task == null ? 0 : r.task.id.hashCode(), row(context, r, r.task != null && picks.ids.contains(r.task.id)));
+        for (Today.Row r : rows.subList(0, Math.min(MAX_ROWS, rows.size()))) items.addItem(r.task == null ? 0 : r.task.id.hashCode(), row(context, r, r.task != null && picks.heads.contains(r.task.id)));
         v.setRemoteAdapter(R.id.list, items.build());
 
         String empty = !store.signedIn() ? "눌러서 로그인하면 할 일이 표시됩니다"

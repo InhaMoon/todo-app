@@ -1,4 +1,4 @@
-import { chainOrder } from './chain'
+import { chainOrder, chainRoots } from './chain'
 import type { Tree } from './tree'
 import type { Task, TaskEvent } from './types'
 
@@ -121,13 +121,19 @@ export function buildColumn(tasks: Task[], ghosts: Ghost[], tree: Tree): Column 
   }
   for (const n of nodes.values()) rankOf(n)
 
-  const top = (n: ColNode) => (parent.get(n.id) ?? null) === null
   const prevOf = (n: ColNode) => {
     const p = n.task.after_id ? nodes.get(n.task.after_id) : undefined
-    return p && !!p.ghost === !!n.ghost && p.task.parent_id === n.task.parent_id && (!top(n) || rankOf(p) === rankOf(n))
-      ? p.id
-      : null
+    return p && !!p.ghost === !!n.ghost && p.task.parent_id === n.task.parent_id ? p.id : null
   }
+  // 연속 계획도 한 묶음이다. 전부 끝나야 함께 완료로 내려간다
+  const heads = children.get(null) ?? []
+  const roots = chainRoots(heads, (n) => n.id, prevOf)
+  const low = new Map<string, Rank>()
+  for (const n of heads) {
+    const r = roots.get(n.id) ?? n.id
+    low.set(r, Math.min(low.get(r) ?? 2, rankOf(n)) as Rank)
+  }
+  for (const n of heads) rank.set(n.id, low.get(roots.get(n.id) ?? n.id) ?? 0)
   for (const [k, a] of children) {
     a.sort((x, y) => (k === null ? rankOf(x) - rankOf(y) : 0) || byNode(x, y))
     children.set(

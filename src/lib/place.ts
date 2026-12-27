@@ -213,13 +213,9 @@ const mid = (r: DOMRect | undefined) => (r ? (r.top + r.bottom) / 2 : 0)
 
 /** 같은 단계에서 이 항목과 연속으로 이어진 항목들 */
 function chainRun(col: Column, id: string): string[] {
-  const top = (col.parent.get(id) ?? null) === null
   const level = col.children.get(col.parent.get(id) ?? null) ?? []
   const tied = (i: number) =>
-    i > 0 &&
-    i < level.length &&
-    level[i].task.after_id === level[i - 1].id &&
-    (!top || col.rank.get(level[i].id) === col.rank.get(level[i - 1].id))
+    i > 0 && i < level.length && level[i].task.after_id === level[i - 1].id && !!level[i].ghost === !!level[i - 1].ghost
   const at = level.findIndex((n) => n.id === id)
   let a = at
   let z = at

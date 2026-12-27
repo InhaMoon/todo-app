@@ -134,7 +134,7 @@ const Add = () => (
   </>
 )
 /** 다 넘어진 도미노 여섯 개의 기울기 */
-const LEAN = leans(6, 6, 8, 28, 9)
+const LEAN = leans(6, 6, 16, 53, 17)
 const Done = () => (
   <>
     <Mv
@@ -159,11 +159,24 @@ const Done = () => (
       ]}
       press={[[36, 41]]}
     />
+    <Mv
+      k={[
+        [0, { x: 0, y: 0, o: 0 }],
+        [40, {}],
+        [43, { o: 0.7 }],
+        [88, {}],
+        [93, { o: 0 }],
+      ]}
+      className="z-10 h-[136px] w-[280px] bg-paper"
+    />
+    <Show x={88} y={14} at={44} until={88} className="z-20 text-2xl font-extrabold text-accent">
+      오늘 3개
+    </Show>
     {[0, 1, 2, 3, 4, 5].map((i) => (
       <Mv
         key={i}
         k={[
-          [0, { x: 80 + i * 17, y: 82, o: 0 }],
+          [0, { x: 22 + i * 33, y: 66, o: 0 }],
           [38, {}],
           [41, { o: 1 }],
           [44 + i * 3, { r: 0 }],
@@ -171,7 +184,7 @@ const Done = () => (
           [88, {}],
           [93, { o: 0 }],
         ]}
-        className="h-7 w-2 rounded-[3px] bg-accent"
+        className="z-20 h-[53px] w-4 rounded bg-accent"
         style={{ transformOrigin: '100% 100%' }}
       />
     ))}
@@ -585,19 +598,19 @@ const Plant = () => (
 /** 화면 위의 탭 줄 */
 const TabBar = ({ k }: { k: Frames }) => (
   <>
-    <span className="absolute left-3 top-2 grid h-7 w-[254px] grid-cols-4 rounded-lg border border-line bg-card text-center text-[10px] font-semibold leading-7 text-sub">
-      {['일일계획', '장기계획', '대기', '통계'].map((t) => (
+    <span className="absolute left-3 top-2 grid h-7 w-[254px] grid-cols-3 rounded-lg border border-line bg-card text-center text-[10px] font-semibold leading-7 text-sub">
+      {['일일계획', '장기계획', '대기'].map((t) => (
         <span key={t}>{t}</span>
       ))}
     </span>
-    <Mv k={k} className="z-10 h-7 w-[63px] rounded-lg border-b-2 border-accent bg-accent/15" />
+    <Mv k={k} className="z-10 h-7 w-[84px] rounded-lg border-b-2 border-accent bg-accent/15" />
   </>
 )
 const Hold = () => (
   <>
     <TabBar
       k={[
-        [0, { x: 139, y: 8 }],
+        [0, { x: 182, y: 8 }],
         [44, {}],
         [46, { x: 12 }],
       ]}
@@ -844,23 +857,50 @@ const Clean = () => (
 )
 const Stat = () => (
   <>
-    {[30, 52, 44, 70, 60, 84, 96].map((h, i) => (
+    <span className="absolute left-[78px] top-2 flex h-9 w-[124px] items-center justify-center gap-1.5 rounded-xl border border-line bg-card text-flame">
+      <IconFlame className="h-6 w-6" />
+      <b className="text-xl leading-none">7</b>
+      <IconShield className="ml-1 h-4 w-4 text-accent" />
+      <b className="text-xs text-accent">1</b>
+    </span>
+    <Mv
+      k={[
+        [0, { x: 30, y: 140 }],
+        [28, {}],
+        [38, { y: 50 }],
+      ]}
+      className="h-[90px] w-[220px] rounded-t-xl border border-line bg-card p-2 text-[10px] font-bold shadow-lg"
+    >
+      <span className="flex items-center gap-1">
+        통계
+        <IconShield className="ml-auto h-3.5 w-3.5 text-accent" /> 보호권 1/2
+      </span>
+    </Mv>
+    {[18, 30, 26, 38, 34, 46, 54].map((h, i) => (
       <span
         key={i}
-        className="absolute bottom-6 w-5 overflow-hidden rounded-t-md"
-        style={{ left: 40 + i * 30, height: h }}
+        className="absolute bottom-0 w-4 overflow-hidden rounded-t"
+        style={{ left: 47 + i * 28, height: h }}
       >
         <Mv
           k={[
-            [0, { y: 100 }],
-            [6 + i * 5, {}],
-            [20 + i * 5, { y: 0 }],
+            [0, { y: 60 }],
+            [38 + i * 3, {}],
+            [50 + i * 3, { y: 0 }],
           ]}
           className="h-full w-full bg-accent"
         />
       </span>
     ))}
-    <span className="absolute bottom-5 left-8 h-0.5 w-[216px] bg-line" />
+    <Finger
+      k={[
+        [0, { x: 236, y: 118 }],
+        [18, { x: 140, y: 30 }],
+        [30, {}],
+        [44, { x: 262, y: 60 }],
+      ]}
+      press={[[22, 27]]}
+    />
   </>
 )
 const Conf = () => (
@@ -950,15 +990,15 @@ const PAGES: { name: string; items: Item[] }[] = [
     name: '일일계획',
     items: [
       ['추가', '칸에 적고 Enter.', Add],
-      ['완료', '동그라미를 누르면 끝.', Done],
+      ['완료', '동그라미를 누르면 도미노가 넘어집니다.', Done],
       ['자세히', '이름을 누르면 날짜, 반복, 상위 계획, 포기, 삭제가 있습니다.', Detail],
     ],
   },
   {
     name: 'Top 3',
     items: [
-      ['Top 3', '별 3개를 고르면 크게 보이고 나머지는 접힙니다.', Three],
-      ['하위까지 한 번에', '상위에 별을 붙이면 하위도 붙고, 하나로 셉니다. 하위만 골라도 됩니다.', Family],
+      ['Top 3', '별 3개를 고르면 크게 보이고 나머지는 접힙니다. 끌어서 순서를 바꿉니다.', Three],
+      ['하위까지 한 번에', '상위에 별을 붙이면 하위도 붙고 모두 셉니다. 3개를 넘어도 3개만 끝내면 완료입니다.', Family],
     ],
   },
   {
@@ -973,7 +1013,7 @@ const PAGES: { name: string; items: Item[] }[] = [
     name: '묶기',
     items: [
       ['하위 계획', '다른 할 일의 왼쪽 절반에 놓습니다.', Nest],
-      ['이어서 하기', '오른쪽 절반에 놓으면 순서가 묶입니다.', Link],
+      ['이어서 하기', '오른쪽 절반에 놓으면 순서가 묶입니다. 하나를 끝내도 자리는 그대로입니다.', Link],
       ['이월 화살표', '미룬 할 일은 옮겨 간 자리가 선으로 남습니다.', Trace],
     ],
   },
@@ -996,7 +1036,7 @@ const PAGES: { name: string; items: Item[] }[] = [
   {
     name: '그 밖',
     items: [
-      ['통계', '해낸 것이 쌓이는 모습을 봅니다.', Stat],
+      ['통계와 보호권', '위의 연속 출석을 누르면 열립니다.', Stat],
       ['설정', '테마, 효과음, 하루 시작 시각, 비밀번호를 바꿉니다.', Conf],
       ['안드로이드 위젯', '홈 화면에서 바로 완료합니다. 출석 전에는 알림이 옵니다.', Phone],
     ],

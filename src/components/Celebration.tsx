@@ -11,12 +11,21 @@ const ATTEND = [
   '꾸준함이 이기는 중이에요.',
   '어제의 나보다 한 칸 더 왔어요.',
 ]
-const FINALE = [
-  '남김없이 다 넘어뜨렸어요. 푹 쉬어도 돼요.',
-  '오늘은 완벽하게 이긴 날이에요.',
-  '계획한 걸 다 해내는 사람, 바로 당신이에요.',
-  '깔끔해요! 내일의 나도 고마워할 거예요.',
-]
+const LINES = {
+  top: [
+    '오늘 가장 중요한 일을 해냈어요.',
+    '이제부터는 다 덤이에요.',
+    '제일 무거운 도미노가 넘어갔어요.',
+    '핵심은 끝났어요. 마음 놓아도 돼요.',
+  ],
+  goal: ['멀리 있던 목표가 진짜가 됐어요.', '하루하루가 모여 여기까지 왔어요.', '이건 오래 자랑해도 되는 일이에요.'],
+  day: [
+    '남김없이 다 넘어뜨렸어요. 푹 쉬어도 돼요.',
+    '오늘은 완벽하게 이긴 날이에요.',
+    '계획한 걸 다 해내는 사람, 바로 당신이에요.',
+    '깔끔해요! 내일의 나도 고마워할 거예요.',
+  ],
+}
 
 function special(streak: number): string | null {
   if (streak === 1) return '새로운 연속 출석의 첫날이에요!'
@@ -77,14 +86,16 @@ export default function Celebration() {
             </span>
             <span className="text-sm text-sub">{special(card.streak) ?? pick(ATTEND, card.streak)}</span>
             {card.shield && (
-              <span className="rounded-full bg-accent/10 px-3 py-1 text-sm font-bold text-accent">보호권 1개 획득!</span>
+              <span className="rounded-full bg-accent/10 px-3 py-1 text-sm font-bold text-accent">
+                보호권 1개 획득!
+              </span>
             )}
           </>
         ) : (
           <>
             <Mino className="hop h-24" />
             <span className="text-xl font-extrabold">{card.title}</span>
-            <span className="text-sm text-sub">{pick(FINALE, card.count)}</span>
+            <span className="text-sm text-sub">{pick(LINES[card.what], card.count)}</span>
           </>
         )}
       </button>

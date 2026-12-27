@@ -24,7 +24,9 @@ const BAR_WEEKS = 8
 const LEVELS = [0, 1, 3, 5, 8]
 const shade = (n: number) => {
   const i = LEVELS.filter((x) => n >= x).length - 1
-  return i === 0 ? 'var(--color-line)' : `color-mix(in srgb, var(--color-accent) ${[0, 35, 55, 78, 100][i]}%, var(--color-card))`
+  return i === 0
+    ? 'var(--color-line)'
+    : `color-mix(in srgb, var(--color-accent) ${[0, 35, 55, 78, 100][i]}%, var(--color-card))`
 }
 
 const card = 'rounded-2xl border border-line bg-card p-4'
@@ -42,10 +44,13 @@ function Tile({ value, unit, label }: { value: number; unit: string; label: stri
 }
 
 export default function StatsView({
+  children,
   tasks,
   checkinDates,
   today,
 }: {
+  /** 맨 위에 놓을 것 */
+  children?: React.ReactNode
   tasks: Task[]
   checkinDates: string[]
   today: string
@@ -128,7 +133,8 @@ export default function StatsView({
   const seenBar = bars.find((b) => b.w === bar)
 
   return (
-    <section className="min-h-0 flex-1 space-y-3 overflow-y-auto px-[max(0.75rem,calc(50%-20rem))] py-4">
+    <section className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-4 md:px-4">
+      {children}
       <div className="rounded-2xl bg-accent p-5 text-on-accent">
         <p className="text-sm font-medium opacity-90">지금까지 해낸 일</p>
         <p className="mt-1 text-5xl font-extrabold leading-none">
@@ -187,7 +193,9 @@ export default function StatsView({
               <li key={scale} data-stat={scale}>
                 <div className="flex items-baseline gap-2 text-sm">
                   <span className="font-medium">{label}</span>
-                  <span className="text-xs text-sub">{s.total ? (s.done ? `${s.total}개 중 ${s.done}개 완료` : `${s.total}개 진행 중`) : '아직 없음'}</span>
+                  <span className="text-xs text-sub">
+                    {s.total ? (s.done ? `${s.total}개 중 ${s.done}개 완료` : `${s.total}개 진행 중`) : '아직 없음'}
+                  </span>
                   {s.done > 0 && <span className="ml-auto font-bold">{pct}%</span>}
                 </div>
                 <div className="mt-1 h-2 overflow-hidden rounded-full bg-line">

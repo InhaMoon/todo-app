@@ -1,5 +1,5 @@
 import type { Actions } from '../hooks/useAppData'
-import { releaseLinks } from './chain'
+import { chainRoots, releaseLinks } from './chain'
 import { addDays, monthStart, weekStart } from './dates'
 import { SCALE_RANK, taskPeriod, type Tree } from './tree'
 import type { Task } from './types'
@@ -25,11 +25,20 @@ export const canHold = (parent: Task, kid: Task) => SCALE_RANK[parent.scale] >= 
 
 const byOrder = (a: Task, b: Task) => a.sort_order - b.sort_order || a.created_at.localeCompare(b.created_at)
 
-/** 기간 한 칸에 놓이는 계획들. 끝난 것은 아래로 */
-export const slotTasks = (tasks: Task[], tree: Tree, scale: Task['scale'], key: string) =>
-  tasks
-    .filter((t) => t.scale === scale && t.status !== 'dropped' && taskPeriod(t) === key && !holder(tree, t))
-    .sort((a, b) => Number(a.status === 'done') - Number(b.status === 'done') || byOrder(a, b))
+/** 기간 한 칸에 놓이는 계획들. 끝난 것은 아래로, 연속은 전부 끝나야 함께 내려간다 */
+export function slotTasks(tasks: Task[], tree: Tree, scale: Task['scale'], key: string): Task[] {
+  const list = tasks.filter(
+    (t) => t.scale === scale && t.status !== 'dropped' && taskPeriod(t) === key && !holder(tree, t),
+  )
+  const roots = chainRoots(
+    list,
+    (t) => t.id,
+    (t) => t.after_id,
+  )
+  const open = new Set(list.filter((t) => t.status !== 'done').map((t) => roots.get(t.id)))
+  const last = (t: Task) => Number(!open.has(roots.get(t.id)))
+  return list.sort((a, b) => last(a) - last(b) || byOrder(a, b))
+}
 
 /** 할 일을 이 기간의 계획으로 바꾼다. 더 작은 단위의 계획 아래에는 둘 수 없으므로 그때만 상위에서 떼어 낸다 */
 export function makePlan(t: Task, scale: Task['scale'], key: string | null, tree: Tree, actions: Actions) {

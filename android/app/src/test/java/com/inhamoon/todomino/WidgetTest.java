@@ -185,8 +185,21 @@ public class WidgetTest {
         assertEquals(8, ((ListView) v.findViewById(R.id.list)).getAdapter().getCount());
         for (int i : new int[] {2, 3}) tasks.getJSONObject(i).put("star_on", today.toString());
         SyncJob.sync(context);
-        assertEquals("상위와 함께 고른 하위는 따로 세지 않는다", 2, new Today.Picks(store.tasks()).ids.size());
+        assertEquals("하위에 붙은 별도 센다", 4, new Today.Picks(store.tasks()).count);
+        assertEquals("크게 보이는 것은 맨 위에 고른 것뿐", java.util.Set.of("a", "e"), new Today.Picks(store.tasks()).heads);
+        for (String id : new String[] {"b", "c"}) store.setDone(id, true);
+        assertEquals("별이 4개여도 3개를 끝내면 다 한 것", 3, new Today.Picks(store.tasks()).done);
         draw("three-narrow", false, true, 160, 260);
+    }
+
+    @Test
+    public void chainStaysUntilAllDone() throws Exception {
+        tasks.put(task("x1", "하나", "done", today, null, null, 1)).put(task("x2", "둘", "todo", today, null, "x1", 2)).put(task("x3", "셋", "todo", today, null, null, 9));
+        signInAndSync();
+        java.util.function.Supplier<String> now = () -> Today.rows(store.tasks()).stream().map(r -> r.task.id).filter(i -> i.startsWith("x")).collect(Collectors.joining(" "));
+        assertEquals("앞의 것을 끝내도 제자리", "x1 x2 x3", now.get());
+        store.setDone("x2", true);
+        assertEquals("다 끝나면 아래로", "x3 x1 x2", now.get());
     }
 
     @Test

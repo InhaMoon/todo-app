@@ -206,7 +206,7 @@ export default function TodayView({ tasks, events, tree, stats, today, start, ac
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="mx-auto flex w-full gap-2 px-3 pt-2 md:max-w-xl">
+      <div className="mx-auto flex w-full gap-2 px-3 pt-2 [@media(max-height:480px)]:hidden md:max-w-xl">
         {trio.map((d) => {
           const s = stat(d)
           const pct = s.total ? s.done / s.total : 0
@@ -285,7 +285,10 @@ export default function TodayView({ tasks, events, tree, stats, today, start, ac
         </button>
       </div>
 
-      <GoalsStrip tasks={tasks} focus={focus} stats={stats} actions={actions} onOpen={onOpen} />
+      {/* 휴대폰을 눕히면 목록이 보일 자리가 없어지므로 요약을 숨긴다 */}
+      <div className="[@media(max-height:480px)]:hidden">
+        <GoalsStrip tasks={tasks} focus={focus} stats={stats} actions={actions} onOpen={onOpen} />
+      </div>
 
       <div
         ref={scroller}

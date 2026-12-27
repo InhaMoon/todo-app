@@ -53,8 +53,8 @@ export function StarBox({
         <span className="min-w-0 flex-1 truncate text-xs text-sub">
           {picked === 0
             ? '별을 눌러 3개 고르기'
-            : all && done === picked
-              ? '모두 끝!'
+            : done === STAR_MAX || (all && done === picked)
+              ? '완료!'
               : left > 0 && !all
                 ? `${left}개 더 고를 수 있음`
                 : `${done}/${picked}`}

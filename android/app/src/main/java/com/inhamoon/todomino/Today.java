@@ -10,6 +10,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /** 웹의 날짜·출석·정렬 규칙(dates.ts, column.ts)과 같은 결과를 낸다 */
@@ -60,9 +61,14 @@ final class Today {
         return streak;
     }
 
-    /** 고른 할 일. 상위와 함께 고른 하위는 상위 하나로 센다 (웹의 star.ts, db/011 과 같은 기준) */
+    /** 고른 할 일. 별이 붙은 것은 상위든 하위든 하나씩 센다 (웹의 star.ts, db/012 와 같은 기준) */
     static final class Picks {
-        final Set<String> ids = new HashSet<>();
+        /** 별이 붙은 할 일의 수. 상위에 붙인 별이 하위까지 내려가면 3개를 넘을 수 있다 */
+        final int count;
+        /** 그중 끝낸 수. 3개면 다 한 것이다 */
+        final int done;
+        /** 별이 붙은 상위가 없는 것. 크게 보여 준다 */
+        final Set<String> heads = new HashSet<>();
         /** 고른 할 일과 그 하위 전부 */
         final Set<String> family = new HashSet<>();
         /** 3개를 골랐거나, 할 일이 그보다 적어 전부 골랐는지. 출석 조건이다 */
@@ -79,8 +85,10 @@ final class Today {
                     more |= family.add(t.id);
                 }
             }
-            for (Task t : tasks) if (t.star && !under.contains(t.id)) ids.add(t.id);
-            decided = !tasks.isEmpty() && (ids.size() >= 3 || tasks.stream().allMatch(t -> family.contains(t.id)));
+            for (Task t : tasks) if (t.star && !under.contains(t.id)) heads.add(t.id);
+            count = (int) tasks.stream().filter(t -> t.star).count();
+            done = (int) Math.min(3, tasks.stream().filter(t -> t.star && t.done).count());
+            decided = !tasks.isEmpty() && (count >= 3 || tasks.stream().allMatch(t -> family.contains(t.id)));
         }
     }
 
@@ -99,7 +107,7 @@ final class Today {
         return out;
     }
 
-    /** 전부 끝난 묶음은 아래로. 하위는 상위 바로 밑에 놓은 순서대로, 연속 계획은 이어서 */
+    /** 전부 끝난 묶음은 아래로. 하위는 상위 바로 밑에 놓은 순서대로, 연속 계획은 전부 끝나야 함께 내려간다 */
     static List<Row> rows(List<Task> tasks) {
         Map<String, Task> byId = new LinkedHashMap<>();
         for (Task t : tasks) byId.put(t.id, t);
@@ -120,12 +128,24 @@ final class Today {
         }
         Map<String, Boolean> open = new HashMap<>();
         for (Task t : byId.values()) isOpen(t, kids, open);
+        // 연속으로 이어진 것 가운데 하나라도 남아 있으면 모두 제자리에 둔다
+        List<Task> top = kids.getOrDefault(null, List.of());
+        for (boolean more = true; more; ) {
+            more = false;
+            for (Task t : top) {
+                Task p = byId.get(t.after);
+                if (p == null || parent.get(p.id) != null || !linked(p, t) || open.get(p.id).equals(open.get(t.id))) continue;
+                open.put(p.id, true);
+                open.put(t.id, true);
+                more = true;
+            }
+        }
         Comparator<Task> placed = Comparator.comparingDouble((Task t) -> t.sort).thenComparing(t -> t.created);
         for (Map.Entry<String, List<Task>> e : kids.entrySet()) {
             e.getValue().sort(e.getKey() == null ? Comparator.comparing((Task t) -> !open.get(t.id)).thenComparing(placed) : placed);
         }
         List<Row> out = new ArrayList<>();
-        walk(null, 0, kids, open, out);
+        walk(null, 0, kids, out);
         return out;
     }
 
@@ -138,7 +158,11 @@ final class Today {
         return v;
     }
 
-    private static void walk(String pid, int depth, Map<String, List<Task>> kids, Map<String, Boolean> open, List<Row> out) {
+    private static boolean linked(Task p, Task t) {
+        return p != t && Objects.equals(p.parent, t.parent);
+    }
+
+    private static void walk(String pid, int depth, Map<String, List<Task>> kids, List<Row> out) {
         List<Task> level = kids.getOrDefault(pid, List.of());
         Map<String, Task> here = new HashMap<>();
         for (Task t : level) here.put(t.id, t);
@@ -146,8 +170,7 @@ final class Today {
         List<Task> heads = new ArrayList<>();
         for (Task t : level) {
             Task p = here.get(t.after);
-            boolean linked = p != null && p != t && java.util.Objects.equals(p.parent, t.parent) && (pid != null || open.get(p.id).equals(open.get(t.id)));
-            if (linked) next.computeIfAbsent(p.id, k -> new ArrayList<>()).add(t);
+            if (p != null && linked(p, t)) next.computeIfAbsent(p.id, k -> new ArrayList<>()).add(t);
             else heads.add(t);
         }
         Set<String> seen = new HashSet<>();
@@ -156,7 +179,7 @@ final class Today {
         for (Task t : level) chain(t, next, seen, order);
         for (Task t : order) {
             out.add(new Row(t, depth));
-            walk(t.id, depth + 1, kids, open, out);
+            walk(t.id, depth + 1, kids, out);
         }
     }
 

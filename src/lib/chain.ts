@@ -23,6 +23,23 @@ export function chainOrder<T>(list: T[], idOf: (x: T) => string, prevOf: (x: T) 
   return out
 }
 
+/** 연속으로 이어진 것끼리 같은 값(맨 앞 항목의 id)을 갖게 한다 */
+export function chainRoots<T>(list: T[], idOf: (x: T) => string, prevOf: (x: T) => string | null): Map<string, string> {
+  const prev = new Map(list.map((x) => [idOf(x), prevOf(x)]))
+  const out = new Map<string, string>()
+  for (const x of list) {
+    const seen = new Set<string>()
+    let cur = idOf(x)
+    for (let p = prev.get(cur); p && prev.has(p) && !seen.has(p); p = prev.get(p)) {
+      seen.add(cur)
+      cur = p
+    }
+    // 서로 물린 연결이면 어디서 시작하든 같은 값이 되게 한다
+    out.set(idOf(x), prev.get(cur) && prev.has(prev.get(cur) as string) ? [...seen, cur].sort()[0] : cur)
+  }
+  return out
+}
+
 export const chainTasks = (list: Task[]) =>
   chainOrder(
     list,

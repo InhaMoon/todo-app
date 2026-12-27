@@ -6,11 +6,11 @@ import { monthDay, parseDate, relativeShort, weekdayRel } from '../lib/dates'
 import { getDrag, setDrag } from '../lib/dnd'
 import { useRecentDrops } from '../lib/drops'
 import { loadDraft, saveDraft } from '../lib/drafts'
-import { STAR_MAX, isStar, pickStars } from '../lib/star'
+import { STAR_MAX, isStar, pickStars, starsDone } from '../lib/star'
 import type { Tree } from '../lib/tree'
 import type { Task } from '../lib/types'
 import { arrowTone } from '../lib/tones'
-import { DropLine, DropZones } from './DropHint'
+import { DropMark } from './DropHint'
 import { FamilyCard, RowShell } from './Family'
 import { IconArrowRight, IconChevronDown } from './Icons'
 import { StarBox } from './Stars'
@@ -51,20 +51,27 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
     const lifted = stars.family
     return {
       stars,
-      top: lifted.size
-        ? buildColumn(
-            tasks.filter((t) => lifted.has(t.id)),
-            [],
-            tree,
-          )
-        : null,
+      top: buildColumn(
+        tasks.filter((t) => lifted.has(t.id)),
+        [],
+        tree,
+      ),
       col: buildColumn(lifted.size ? tasks.filter((t) => !lifted.has(t.id)) : tasks, ghosts, tree),
     }
   }, [tasks, ghosts, tree, isPast])
   const { body, drop, handlers } = useRowDrop(col, date, tree, actions)
+  const {
+    body: topBody,
+    drop: topMark,
+    handlers: topDrop,
+  } = useRowDrop(top, date, tree, actions, (p) => {
+    // 3개를 다 고른 뒤에도 고른 것의 하위로는 넣을 수 있다
+    const t = tree.byId.get(p.id)
+    return !!t && (stars.can(t) || !!p.parent)
+  })
   const { list: picks, full } = stars
   const folded = full && !unfolded
-  const todo = [...(top?.blocks ?? []), ...col.blocks].flatMap((b) =>
+  const todo = [...top.blocks, ...col.blocks].flatMap((b) =>
     b.rows.filter((x) => !x.ghost && x.task.status === 'todo' && !recent.has(x.id)).map((x) => x.task),
   )
   const done = tasks.filter((t) => t.status === 'done')
@@ -75,17 +82,22 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
   const rest = col.blocks.flatMap((b) => b.rows.filter((x) => !x.ghost))
   const showBox = picks.length > 0 || (isToday && todo.length > 0)
 
-  /** Top 3 위에 놓으면 고른 것이 된다 */
+  /** Top 3 위에 놓으면 놓은 자리에서 고른 것이 된다. 이미 고른 것은 그 안에서 순서를 바꾼다 */
   const starDrop = {
     onDragOver: (e: React.DragEvent) => {
       const g = getDrag()
       const t = g && !g.ghost && !g.plan ? tree.byId.get(g.id) : undefined
       e.stopPropagation()
-      const ok = !!t && t.scale === 'day' && stars.can(t) && (t.status === 'todo' || t.scheduled_date === date)
-      if (ok) e.preventDefault()
-      if (ok !== overStar) setOverStar(ok)
+      const ok = !!t && t.scale === 'day' && (t.status === 'todo' || t.scheduled_date === date)
+      if (ok) {
+        if (stars.can(t)) e.preventDefault()
+        topDrop.onDragOver(e)
+      }
+      const add = ok && stars.can(t) && !(t.scheduled_date === date && stars.family.has(t.id))
+      if (add !== overStar) setOverStar(add)
     },
     onDragLeave: (e: React.DragEvent) => {
+      topDrop.onDragLeave(e)
       if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOverStar(false)
     },
     onDrop: (e: React.DragEvent) => {
@@ -93,10 +105,12 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
       e.stopPropagation()
       const t = tree.byId.get(getDrag()?.id ?? '')
       setOverStar(false)
-      setDrag(null)
-      if (!t || (isStar(t) && t.scheduled_date === date)) return
-      if (t.scheduled_date !== date) actions.moveTask(t, date)
-      actions.setStar(t, true, date)
+      const plan = topDrop.onDrop(e)
+      if (!t || (!plan && !stars.can(t))) return
+      const here = t.scheduled_date === date
+      if (!plan && !here) actions.moveTask(t, date)
+      // 별을 뗀 하위를 묶음 안에서 옮기기만 했으면 그대로 둔다
+      if (!here || !stars.family.has(t.id) || (plan?.parent === null && !isStar(t))) actions.setStar(t, true, date)
     },
   }
   /** Top 3에서 아래 목록으로 끌어 내리면 빠진다 */
@@ -208,31 +222,28 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
       <SyncScroll contentRef={content}>
         {showBox && (
           <div {...starDrop} className={overStar ? 'rounded-2xl outline-2 outline-accent' : ''}>
-            <StarBox
-              picked={Math.min(STAR_MAX, picks.length)}
-              all={stars.decided}
-              done={picks.filter((t) => t.status === 'done').length}
-            >
-              {top && (
-                <ul className="space-y-1.5">
-                  {top.blocks.map((b) => (
-                    <FamilyCard key={b.key} block={b} today={today} onOpen={onOpen}>
-                      {b.rows.map((row) => {
-                        return (
+            <StarBox picked={Math.min(STAR_MAX, picks.length)} all={stars.decided} done={starsDone(picks)}>
+              {top.blocks.length > 0 && (
+                <div ref={topBody} className="relative">
+                  <DropMark drop={topMark} />
+                  <ul className="space-y-1.5">
+                    {top.blocks.map((b) => (
+                      <FamilyCard key={b.key} block={b} today={today} onOpen={onOpen}>
+                        {b.rows.map((row) => (
                           <TaskItem
                             key={row.id}
                             row={row}
                             today={today}
                             actions={actions}
                             onOpen={onOpen}
-                            big={picks.includes(row.task)}
+                            big={stars.heads.has(row.id)}
                             star={isStar(row.task) ? 'on' : 'off'}
                           />
-                        )
-                      })}
-                    </FamilyCard>
-                  ))}
-                </ul>
+                        ))}
+                      </FamilyCard>
+                    ))}
+                  </ul>
+                </div>
               )}
             </StarBox>
           </div>
@@ -251,15 +262,7 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
           </button>
         )}
         <div ref={body} className="relative space-y-1.5">
-          {drop && drop.mode === 'line' && <DropLine y={drop.y} left={drop.left} release={drop.release} />}
-          {drop && drop.mode !== 'line' && (
-            <div
-              className="pointer-events-none absolute right-0 z-20"
-              style={{ top: drop.y, left: drop.left, height: drop.h }}
-            >
-              <DropZones mode={drop.mode} own={drop.own} />
-            </div>
-          )}
+          <DropMark drop={drop} />
           {!folded && col.blocks.length > 0 && (
             <ul className="space-y-1.5">
               {col.blocks.map((b) => (

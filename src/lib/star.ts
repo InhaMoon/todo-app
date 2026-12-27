@@ -7,14 +7,17 @@ export const STAR_MAX = 3
 export const isStar = (t: Task) => !!t.star_on && t.star_on === t.scheduled_date && t.status !== 'dropped'
 
 export interface Picks {
-  /** 고른 할 일. 상위와 함께 고른 하위는 상위 하나로 센다 */
+  /** 별이 붙은 할 일. 상위든 하위든 하나씩 센다 */
   list: Task[]
+  /** 그중 별이 붙은 상위가 없는 것 */
+  heads: Set<string>
   /** 고른 할 일과 같은 날에 놓인 그 하위 전부 */
   family: Set<string>
+  /** 별이 3개 이상. 상위에 붙인 별이 하위까지 내려가면 3개를 넘을 수 있다 */
   full: boolean
   /** 3개를 골랐거나, 할 일이 그보다 적어 전부 골랐는지. 출석 조건이다 (db/011_star_attendance.sql 과 같은 기준) */
   decided: boolean
-  /** 이 할 일에 별을 붙여도 3개를 넘지 않는지 */
+  /** 이 할 일에 별을 붙일 수 있는지. 다 고른 뒤에도 고른 묶음 안에서는 붙이고 뗄 수 있다 */
   can: (t: Task) => boolean
 }
 
@@ -39,22 +42,24 @@ export function pickStars(day: Task[]): Picks {
       add(k)
     }
   }
-  const stars = live.filter(isStar)
-  stars.forEach(add)
-  const list = stars.filter((t) => !under.has(t.id))
+  const list = live.filter(isStar)
+  list.forEach(add)
   const full = list.length >= STAR_MAX
-  // 고른 하위를 품은 상위는 별을 붙여도 개수가 늘지 않는다
   const above = new Set<string>()
   for (const t of list)
     for (let p = byId.get(t.parent_id ?? ''); p && !above.has(p.id); p = byId.get(p.parent_id ?? '')) above.add(p.id)
   return {
     list,
+    heads: new Set(list.filter((t) => !under.has(t.id)).map((t) => t.id)),
     family,
     full,
     decided: live.length > 0 && (full || live.every((t) => family.has(t.id))),
     can: (t) => !full || family.has(t.id) || above.has(t.id),
   }
 }
+
+/** 별이 몇 개든 그중 3개를 끝내면 Top 3를 해낸 것이다 */
+export const starsDone = (list: Task[]) => Math.min(STAR_MAX, list.filter((t) => t.status === 'done').length)
 
 /** 같은 날에 이어져 있는 하위들. 상위와 함께 별을 붙이고 뗀다 */
 export function kidsOnDay(tree: Tree, id: string, date: string | null, seen = new Set([id])): Task[] {

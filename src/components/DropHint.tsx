@@ -1,3 +1,16 @@
+import type { DropPlan } from '../lib/place'
+
+/** 목록 위에 놓일 자리를 그린다 */
+export function DropMark({ drop }: { drop: DropPlan | null }) {
+  if (!drop) return null
+  if (drop.mode === 'line') return <DropLine y={drop.y} left={drop.left} release={drop.release} />
+  return (
+    <div className="pointer-events-none absolute right-0 z-20" style={{ top: drop.y, left: drop.left, height: drop.h }}>
+      <DropZones mode={drop.mode} own={drop.own} />
+    </div>
+  )
+}
+
 /** 끌어 놓을 자리 표시: 줄(순서) 또는 하위/연속 선택 */
 export function DropLine({ y, left, release }: { y: number; left: number; release?: boolean }) {
   return (

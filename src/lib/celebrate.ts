@@ -3,11 +3,9 @@ import { playAttend, playFinale, playTopple } from './sound'
 
 export type Card =
   | { kind: 'attend'; streak: number; week: { on: boolean; today: boolean; label: string }[]; shield: boolean }
-  | { kind: 'finale'; title: string; count: number }
+  | { kind: 'finale'; what: 'top' | 'day' | 'goal'; title: string; count: number }
 
 interface Effect {
-  /** 할 일 하나의 효과. 이어서 완료하면 새것으로 바뀐다 */
-  small: boolean
   start: number
   len: number
   draw: (g: CanvasRenderingContext2D, t: number) => void
@@ -42,7 +40,7 @@ function loop(now: number) {
   frame = requestAnimationFrame(loop)
 }
 
-function show(len: number, draw: Effect['draw'], delay = 0, small = false) {
+function show(len: number, draw: Effect['draw'], delay = 0) {
   if (!canvas) {
     canvas = document.createElement('canvas')
     canvas.setAttribute('aria-hidden', 'true')
@@ -52,21 +50,16 @@ function show(len: number, draw: Effect['draw'], delay = 0, small = false) {
     canvas.width = canvas.clientWidth * k
     canvas.height = canvas.clientHeight * k
   }
-  effects.push({ start: performance.now() + delay * 1000, len: len * 1000, draw, small })
+  effects.push({ start: performance.now() + delay * 1000, len: len * 1000, draw })
   if (!frame) frame = requestAnimationFrame(loop)
 }
 
-/** 효과 뒤의 화면을 잠깐 흐리게 해서 글자와 겹쳐 보이지 않게 한다. 가장자리는 서서히 맑아진다 */
-function veil(box: { x: number; y: number; w: number; h: number } | null, seconds: number) {
+/** 효과 뒤의 화면을 잠깐 흐리게 해서 글자와 겹쳐 보이지 않게 한다 */
+function veil(seconds: number) {
   const el = document.createElement('div')
   el.setAttribute('aria-hidden', 'true')
-  const edge = 'transparent, #000 28px, #000 calc(100% - 28px), transparent'
-  const fade = `linear-gradient(to right, ${edge}), linear-gradient(to bottom, ${edge})`
-  el.style.cssText = `position:fixed;pointer-events:none;opacity:0;${
-    box
-      ? `left:${box.x}px;top:${box.y}px;width:${box.w}px;height:${box.h}px;z-index:49;mask:${fade};mask-composite:intersect;`
-      : 'inset:0;z-index:44;'
-  }background:color-mix(in srgb, var(--color-paper) ${box ? 62 : 45}%, transparent);backdrop-filter:blur(${box ? 5 : 3}px)`
+  el.style.cssText =
+    'position:fixed;inset:0;pointer-events:none;opacity:0;z-index:44;background:color-mix(in srgb, var(--color-paper) 50%, transparent);backdrop-filter:blur(3px)'
   document.body.append(el)
   const ms = seconds * 1000
   const a = el.animate(
@@ -196,77 +189,78 @@ const drawBits = (bits: Bit[], len: number, gravity: number) => (g: CanvasRender
   }
 }
 
-/** 마지막으로 누른 자리 */
-let last = { x: 0, y: 0 }
 let touchedAt = -Infinity
-window.addEventListener(
-  'pointerdown',
-  (e) => {
-    last = { x: e.clientX, y: e.clientY }
-    touchedAt = performance.now()
-  },
-  { capture: true, passive: true },
-)
+window.addEventListener('pointerdown', () => (touchedAt = performance.now()), { capture: true, passive: true })
 window.addEventListener('keydown', () => (touchedAt = performance.now()), { capture: true, passive: true })
 
 /** 다른 기기에서 바뀐 것이 아니라 여기서 방금 누른 것인지 */
 export const justTouched = () => performance.now() - touchedAt < 5000
 
-/** 할 일 하나를 완료했을 때: 누른 자리에서 도미노가 넘어진다. n = 오늘 몇 번째 */
+/** 할 일 하나의 효과 길이 (초) */
+const TASK_S = 1.55
+/** 할 일 하나의 효과가 끝나는 시각. 큰 축하는 그 뒤에 시작한다 */
+let taskEnd = 0
+
+/** 할 일 하나를 완료했을 때: 화면을 가득 채운 큰 도미노가 넘어진다. n = 오늘 몇 번째 */
 export function celebrateTask(n: number, label: string) {
-  const count = 6
-  const step = 0.052
+  const w = Math.min(90, innerHeight / 9, Math.max(34, innerWidth / 13))
+  const h = w * 3.3
+  const gap = w * 0.75
+  const count = Math.max(4, Math.floor((innerWidth - h - w) / (w + gap)))
+  const step = 0.5 / count
   playTopple(hits(count, step), Math.max(0, n - 1))
   navigator.vibrate?.(12)
+  taskEnd = performance.now() + (still() ? 0.4 : TASK_S) * 1000
+  // 앞의 효과나 카드가 남아 있으면 치우고 새것을 보여 준다. 기다리던 큰 축하는 이 효과 뒤로 밀린다
+  if (shown) {
+    if (performance.now() - shownAt < 1200) queue.unshift(shown)
+    shown = null
+    listen(null)
+    backdrop?.remove()
+  }
+  if (queue.length) wait()
+  effects = []
+  taskVeil?.remove()
   if (still()) return
-  const w = 8
-  const h = 27
-  const gap = 8
-  const span = count * (w + gap) + h
-  const x = Math.min(Math.max(8, last.x + 14), innerWidth - span - 8)
-  const y = Math.max(h + 30, last.y + h / 2)
-  const len = 1.25
-  const left = Math.max(-28, x - 34)
-  // 앞의 효과가 남아 있으면 겹치지 않게 치운다
-  effects = effects.filter((e) => !e.small)
-  smallVeil?.remove()
-  smallVeil = veil(
-    { x: left, y: y - h - 62, w: Math.min(innerWidth + 28, x + span + 34) - left, h: h + 104 },
-    len + 0.25,
-  )
+  taskVeil = veil(TASK_S)
+  const y = innerHeight * 0.5 + h * 0.6
+  const x = (innerWidth - count * (w + gap) - h * 0.75) / 2
   const row = chain(count, x, y, w, h, gap, step)
-  show(len, (g, t) => row(g, t, len), 0, true)
-  const hit = 0.16 + count * step + 0.07
-  const cx = x + span - 10
-  show(0.8, drawBits(burst(cx, y - 6, 16, 190, 90), 0.8, 520), hit, true)
+  show(TASK_S, (g, t) => row(g, t, TASK_S))
+  const hit = 0.16 + step * count + 0.07
+  for (const fx of [0.25, 0.75])
+    show(TASK_S - hit, drawBits(burst(innerWidth * fx, y - h * 0.5, 26, 480, 260), TASK_S - hit, 700), hit)
   if (!label) return
   const ink = color('accent')
   const halo = color('card')
+  const size = Math.min(88, Math.max(44, innerWidth / 9))
+  const len = TASK_S - 0.2
   show(
-    1.1,
+    len,
     (g, t) => {
-      const p = Math.min(1, t / 0.18)
-      g.globalAlpha = Math.min(1, (1.1 - t) / 0.35)
-      g.font = `800 ${Math.round(12 + 6 * p)}px 'Pretendard Variable', system-ui, sans-serif`
-      g.textAlign = 'right'
-      g.lineWidth = 5
+      const p = Math.min(1, t / 0.22)
+      const grow = 0.6 + 0.4 * (1 + 2.2 * (p - 1) ** 3 + 1.2 * (p - 1) ** 2)
+      g.globalAlpha = Math.min(p, Math.min(1, (len - t) / 0.3))
+      g.translate(innerWidth / 2, y - h - size * 0.7)
+      g.scale(grow, grow)
+      g.font = `800 ${size}px 'Pretendard Variable', system-ui, sans-serif`
+      g.textAlign = 'center'
+      g.lineWidth = size * 0.16
       g.lineJoin = 'round'
       g.strokeStyle = halo
-      const ty = y - h - 6 - 14 * (1 - (1 - p) ** 3) - t * 6
-      g.strokeText(label, x + span - 8, ty)
+      g.strokeText(label, 0, 0)
       g.fillStyle = ink
-      g.fillText(label, x + span - 8, ty)
+      g.fillText(label, 0, 0)
     },
-    hit,
-    true,
+    0.2,
   )
 }
 
 /** 화면을 가로지르는 도미노와 꽃가루 */
 function finale() {
-  const w = Math.max(12, Math.min(20, innerWidth / 46))
+  const w = Math.max(18, Math.min(38, innerWidth / 34))
   const h = w * 3.3
-  const gap = w * 1.15
+  const gap = w
   const n = Math.floor((innerWidth - h) / (w + gap))
   const step = Math.min(0.055, 1.25 / n)
   playFinale(hits(n, step))
@@ -289,7 +283,8 @@ const CARD_MS = 3400
 let queue: Card[] = []
 let timer = 0
 let shown: Card | null = null
-let smallVeil: HTMLElement | null = null
+let shownAt = 0
+let taskVeil: HTMLElement | null = null
 let backdrop: HTMLElement | null = null
 let listen: (c: Card | null) => void = () => {}
 
@@ -304,9 +299,10 @@ export function onCard(fn: (c: Card | null) => void) {
 export function nextCard() {
   clearTimeout(timer)
   shown = queue.shift() ?? null
+  shownAt = performance.now()
   listen(shown)
   backdrop?.remove()
-  backdrop = shown && !still() ? veil(null, CARD_MS / 1000) : null
+  backdrop = shown && !still() ? veil(CARD_MS / 1000) : null
   if (!shown) return
   if (shown.kind === 'attend') {
     playAttend()
@@ -315,10 +311,13 @@ export function nextCard() {
   timer = window.setTimeout(nextCard, CARD_MS)
 }
 
+function wait() {
+  clearTimeout(timer)
+  timer = window.setTimeout(nextCard, Math.max(0, taskEnd - performance.now()) + 50)
+}
+
 /** 큰 축하. 할 일 하나의 효과가 끝난 뒤 차례로 보여 준다 (출석이 먼저) */
 export function celebrate(card: Card) {
   queue = [...queue.filter((c) => c.kind !== card.kind), card].sort((a, b) => a.kind.localeCompare(b.kind))
-  if (shown) return
-  clearTimeout(timer)
-  timer = window.setTimeout(nextCard, 850)
+  if (!shown) wait()
 }

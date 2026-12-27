@@ -6,7 +6,7 @@ import { useRecentDrops } from '../lib/drops'
 import { INDENT } from '../lib/place'
 import AddChild from './AddChild'
 import UndoDrop from './UndoDrop'
-import { DropLine, DropZones } from './DropHint'
+import { DropMark } from './DropHint'
 import { buildColumn } from '../lib/column'
 import type { Tree } from '../lib/tree'
 import type { Repeat, Task } from '../lib/types'
@@ -56,15 +56,7 @@ export default function BacklogView({ tasks, repeats, tree, today, actions, onOp
         />
       </form>
       <div ref={body} {...handlers} className="relative min-h-24">
-        {drop && drop.mode === 'line' && <DropLine y={drop.y} left={drop.left} release={drop.release} />}
-        {drop && drop.mode !== 'line' && (
-          <div
-            className="pointer-events-none absolute right-0 z-20"
-            style={{ top: drop.y, left: drop.left, height: drop.h }}
-          >
-            <DropZones mode={drop.mode} own={drop.own} />
-          </div>
-        )}
+        <DropMark drop={drop} />
         <ul className="space-y-1.5">
           {col.blocks.map((b) => (
             <FamilyCard key={b.key} block={b} today={today} onOpen={onOpen}>

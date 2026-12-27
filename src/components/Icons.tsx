@@ -88,6 +88,11 @@ export const IconPlus = (p: P) => (
     <path d="M12 5v14M5 12h14" />
   </Svg>
 )
+export const IconCalendar = (p: P) => (
+  <Svg {...p}>
+    <path d="M4 6h16v14H4zM4 10.500h16M8 3v4M16 3v4" />
+  </Svg>
+)
 export const IconTrash = (p: P) => (
   <Svg {...p}>
     <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" />

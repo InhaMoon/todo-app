@@ -3,6 +3,7 @@ import { useDialog } from '../hooks/useDialog'
 import { leans } from '../lib/domino'
 import {
   IconArrowRight,
+  IconCalendar,
   IconCheck,
   IconFlag,
   IconFlame,
@@ -412,10 +413,15 @@ const Detail = () => (
       ]}
       className="z-10 h-[100px] w-[200px] rounded-t-xl border border-line bg-card p-2.5 text-[10px] shadow-lg"
     >
-      <b className="text-[12px]">운동</b>
-      <span className="mt-1.5 grid grid-cols-3 gap-1 text-center">
-        {['날짜', '반복', '상위 계획'].map((t) => (
-          <span key={t} className="rounded-md bg-paper py-1">
+      <span className="flex items-center gap-1">
+        <b className="flex-1 rounded-md bg-paper px-2 py-1 text-[12px]">운동</b>
+        <span className="flex h-6 w-6 items-center justify-center rounded-md bg-paper">
+          <IconCalendar className="h-3.5 w-3.5" />
+        </span>
+      </span>
+      <span className="mt-1.5 flex gap-1">
+        {['반복', '매일', '매주'].map((t, i) => (
+          <span key={t} className={i ? 'rounded-full border border-line px-2 py-0.5' : 'py-0.5 text-sub'}>
             {t}
           </span>
         ))}
@@ -1009,7 +1015,7 @@ const PAGES: { name: string; items: Item[] }[] = [
     items: [
       ['추가', '칸에 적고 Enter.', Add],
       ['완료', '동그라미를 누르면 도미노가 넘어집니다.', Done],
-      ['자세히', '이름을 누르면 날짜, 반복, 상위 계획, 포기, 삭제가 있습니다.', Detail],
+      ['자세히', '이름을 누르면 열립니다. 이름 옆 달력으로 날짜를 바꾸고, 반복·포기·삭제도 여기서 합니다.', Detail],
     ],
   },
   {
@@ -1031,7 +1037,7 @@ const PAGES: { name: string; items: Item[] }[] = [
     name: '묶기',
     items: [
       ['하위 계획', '다른 할 일의 왼쪽 절반에 놓습니다.', Nest],
-      ['이어서 하기', '오른쪽 절반에 놓으면 순서가 묶입니다. 하나를 끝내도 자리는 그대로입니다.', Link],
+      ['이어서 하기', '오른쪽 절반에 놓으면 순서가 묶입니다. 풀 때는 앞 할 일의 오른쪽이나 묶음 밖에 놓습니다.', Link],
       ['이월 화살표', '미룬 할 일은 옮겨 간 자리가 선으로 남습니다.', Trace],
     ],
   },

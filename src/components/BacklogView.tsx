@@ -75,7 +75,7 @@ export default function BacklogView({ tasks, repeats, tree, today, actions, onOp
                       onDragStart={(e) => {
                         e.dataTransfer.setData('text/plain', row.task.title)
                         e.dataTransfer.effectAllowed = 'move'
-                        setDrag({ id: row.id, date: null, ghost: false, x: e.clientX })
+                        setDrag({ id: row.id, date: null, ghost: false })
                       }}
                       onDragEnd={() => setDrag(null)}
                       className="flex cursor-grab items-center gap-2 active:cursor-grabbing"
@@ -86,7 +86,7 @@ export default function BacklogView({ tasks, repeats, tree, today, actions, onOp
                       </button>
                       <button
                         onClick={() => actions.moveTask(row.task, today)}
-                        className="h-9 shrink-0 rounded-lg bg-accent/10 px-2.5 text-xs font-semibold text-accent hover:bg-accent/20"
+                        className="h-9 shrink-0 rounded-lg bg-[color-mix(in_srgb,var(--color-accent)_14%,var(--color-card))] px-2.5 text-xs font-semibold text-accent hover:bg-accent hover:text-on-accent"
                       >
                         오늘로
                       </button>

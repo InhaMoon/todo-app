@@ -43,7 +43,7 @@ function TaskItem({ row, today, actions, onOpen, star, big }: Props) {
         if (!date) return
         e.dataTransfer.setData('text/plain', task.title)
         e.dataTransfer.effectAllowed = 'move'
-        setDrag({ id: task.id, date, ghost: false, x: e.clientX })
+        setDrag({ id: task.id, date, ghost: false })
       }}
       onDragEnd={() => setDrag(null)}
       className={`cursor-grab active:cursor-grabbing ${isDone ? 'bg-done!' : ''}`}

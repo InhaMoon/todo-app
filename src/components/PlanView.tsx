@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import type { Actions } from '../hooks/useAppData'
 import { addDays, monthDay, monthStart, parseDate, weekRelative, weekStart, weekdayKo, yearStart } from '../lib/dates'
 import { chainTasks, linkChanges, releaseLinks } from '../lib/chain'
-import { getDrag, pulledRight, setDrag } from '../lib/dnd'
+import { getDrag, setDrag } from '../lib/dnd'
 import { canHold, holder, makePlan, monthWeeks, shownInside, slotTasks } from '../lib/plan'
 import { endSort, placeSorts } from '../lib/sort'
 import { DEFAULT_STAGES, descendants, shiftKey, taskPeriod, type Stat, type Tree } from '../lib/tree'
@@ -133,8 +133,7 @@ export default function PlanView({ tasks, tree, stats, today, actions, onOpen, o
     if (!d || !me) return null
     const r = e.currentTarget.getBoundingClientRect()
     const right = e.clientX >= r.left + r.width / 2
-    if (me.id === t.id)
-      return linkedTo(me) ? { id: t.id, zone: pulledRight(d, e.clientX, r) ? 'release' : 'keep' } : null
+    if (me.id === t.id) return linkedTo(me) ? { id: t.id, zone: 'keep' } : null
     if (descendants(tree, me.id).has(t.id) || !canHold(t, me)) return null
     if (me.after_id === t.id && right) return { id: t.id, zone: 'release' }
     const f = (e.clientY - r.top) / r.height

@@ -1,7 +1,7 @@
 import { Fragment, useState } from 'react'
 import type { Actions } from '../hooks/useAppData'
 import { chainTasks } from '../lib/chain'
-import { getDrag, setDrag } from '../lib/dnd'
+import { setDrag } from '../lib/dnd'
 import { useRecentDrops } from '../lib/drops'
 import { shownInside } from '../lib/plan'
 import { placeLabel, shiftKey, taskPeriod, type Stat, type Tree } from '../lib/tree'
@@ -66,7 +66,7 @@ function PlanRow({ node, ctx, before, blocked }: { node: Task; ctx: PlanCtx; bef
           e.stopPropagation()
           e.dataTransfer.setData('text/plain', node.title)
           e.dataTransfer.effectAllowed = 'move'
-          setDrag({ id: node.id, date: null, ghost: false, plan: true, x: e.clientX })
+          setDrag({ id: node.id, date: null, ghost: false, plan: true })
         }}
         onDragEnd={() => setDrag(null)}
         onDragOver={(e) => ctx.over(e, node)}
@@ -77,9 +77,7 @@ function PlanRow({ node, ctx, before, blocked }: { node: Task; ctx: PlanCtx; bef
           done ? 'bg-done' : `cursor-grab active:cursor-grabbing ${isDay ? '' : 'bg-card'}`
         } ${zone === 'hold' ? 'outline-2 outline-accent' : ''}`}
       >
-        {(zone === 'nest' || zone === 'link' || zone === 'release' || zone === 'keep') && (
-          <DropZones mode={zone} own={getDrag()?.id === node.id} />
-        )}
+        {(zone === 'nest' || zone === 'link' || zone === 'release' || zone === 'keep') && <DropZones mode={zone} />}
         {(zone === 'before' || zone === 'after') && (
           <span
             aria-hidden

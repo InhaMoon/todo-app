@@ -5,10 +5,9 @@ import { addDays } from '../lib/dates'
 import {
   DEFAULT_STAGES,
   SCALE_LABEL,
-  SCALE_RANK,
-  descendants,
   periodBadge,
   periodLabel,
+  placeLabel,
   shiftKey,
   type Stat,
   type Tree,
@@ -19,6 +18,7 @@ import AddChild from './AddChild'
 import RepeatPicker from './RepeatPicker'
 import {
   IconArrowRight,
+  IconCalendar,
   IconCheck,
   IconChevronLeft,
   IconChevronRight,
@@ -93,7 +93,9 @@ function SheetBody({ task, tasks, repeats, tree, stats, today, actions, onOpen, 
   const [title, setTitle] = useState(task.title)
   const [customStage, setCustomStage] = useState('')
   const [adding, setAdding] = useState(false)
-  const [picking, setPicking] = useState(false)
+  /** 주간 이상 계획의 기간 고르기를 펼쳤는지. 할 일은 바로 달력이 열린다 */
+  const [timing, setTiming] = useState(false)
+  const date = useRef<HTMLInputElement>(null)
 
   const box = useDialog<HTMLDivElement>()
   const titleBox = useRef<HTMLTextAreaElement>(null)
@@ -111,25 +113,6 @@ function SheetBody({ task, tasks, repeats, tree, stats, today, actions, onOpen, 
   const ancestors: Task[] = []
   for (let cur = parent, g = 0; cur && g < 10; cur = cur.parent_id ? tree.byId.get(cur.parent_id) : undefined, g++) {
     ancestors.unshift(cur)
-  }
-
-  // 상위 계획 후보를 트리 모양(들여쓰기)으로 나열
-  const desc = descendants(tree, task.id)
-  const candidates: { t: Task; depth: number }[] = []
-  if (picking) {
-    const seen = new Set<string>()
-    const roots = tasks
-      .filter((t) => t.status !== 'dropped' && (!t.parent_id || !tree.byId.has(t.parent_id)))
-      .sort((a, b) => SCALE_RANK[b.scale] - SCALE_RANK[a.scale])
-    const walk = (t: Task, depth: number) => {
-      if (seen.has(t.id) || t.id === task.id || desc.has(t.id)) return
-      seen.add(t.id)
-      // 끝낸 계획 아래로는 넣지 않는다. 지금 이어진 상위는 끝났어도 보여 준다
-      const show = SCALE_RANK[t.scale] >= SCALE_RANK[task.scale] && (t.status !== 'done' || t.id === task.parent_id)
-      if (show) candidates.push({ t, depth })
-      for (const k of tree.children.get(t.id) ?? []) walk(k, show ? depth + 1 : depth)
-    }
-    roots.forEach((r) => walk(r, 0))
   }
 
   const stages = Array.from(
@@ -212,6 +195,7 @@ function SheetBody({ task, tasks, repeats, tree, stats, today, actions, onOpen, 
                     ? '인생 목표'
                     : `${SCALE_LABEL[task.scale]}간 계획`}
               </span>
+              <span>{placeLabel(task, today)}</span>
               {s && s.total > 1 && (
                 <span>
                   {s.done}/{s.total}
@@ -228,86 +212,105 @@ function SheetBody({ task, tasks, repeats, tree, stats, today, actions, onOpen, 
           </button>
         </div>
 
-        <textarea
-          ref={titleBox}
-          rows={1}
-          value={title}
-          aria-label="이름"
-          onChange={(e) => setTitle(e.target.value.replace(/\n+/g, ' '))}
-          onBlur={commitTitle}
-          onKeyDown={(e) => {
-            if (e.key !== 'Enter') return
-            e.preventDefault()
-            e.currentTarget.blur()
-          }}
-          className="block max-h-40 w-full resize-none rounded-lg bg-paper px-3 py-2.5 text-lg font-semibold outline-none focus:ring-2 focus:ring-accent/40"
-        />
-
-        <div className="space-y-1.5">
-          <p className="text-xs font-semibold text-sub">언제</p>
-          {task.scale === 'day' && (
-            <input
-              type="date"
-              value={task.scheduled_date ?? ''}
-              onChange={(e) => actions.setPeriod(task, e.target.value || null)}
-              className={inputCls}
-            />
-          )}
-          {periodKey && (task.scale === 'week' || task.scale === 'month' || task.scale === 'year') && (
-            <div className="flex items-center justify-between rounded-lg bg-paper px-2 py-1.5">
-              <button
-                aria-label="이전 기간"
-                onClick={() => actions.setPeriod(task, shiftKey(task.scale, periodKey, -1))}
-                className="flex h-9 w-9 items-center justify-center rounded-lg hover:bg-card"
-              >
-                <IconChevronLeft />
-              </button>
-              <span className="text-center text-sm">
-                <b>{periodLabel(task.scale, periodKey, today).main}</b>
-                <span className="ml-1.5 text-sub">{periodBadge(task, today)}</span>
-              </span>
-              <button
-                aria-label="다음 기간"
-                onClick={() => actions.setPeriod(task, shiftKey(task.scale, periodKey, 1))}
-                className="flex h-9 w-9 items-center justify-center rounded-lg hover:bg-card"
-              >
-                <IconChevronRight />
-              </button>
-            </div>
-          )}
-          {task.scale === 'life' && (
-            <div className="space-y-2">
-              <div className="flex flex-wrap gap-1.5">
-                {stages.map((st) => (
-                  <button
-                    key={st}
-                    onClick={() => actions.setPeriod(task, st)}
-                    className={`rounded-full px-3 py-1.5 text-sm ${
-                      task.life_stage === st ? 'bg-accent text-on-accent' : 'border border-line hover:bg-paper'
-                    }`}
-                  >
-                    {st}
-                  </button>
-                ))}
-              </div>
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  const v = customStage.trim()
-                  if (v) actions.setPeriod(task, v)
-                  setCustomStage('')
-                }}
-              >
-                <input
-                  value={customStage}
-                  onChange={(e) => setCustomStage(e.target.value)}
-                  placeholder="새 단계 이름 (예: 40대)"
-                  className={inputCls}
-                />
-              </form>
-            </div>
-          )}
+        <div className="flex items-start gap-2">
+          <textarea
+            ref={titleBox}
+            rows={1}
+            value={title}
+            aria-label="이름"
+            onChange={(e) => setTitle(e.target.value.replace(/\n+/g, ' '))}
+            onBlur={commitTitle}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter') return
+              e.preventDefault()
+              e.currentTarget.blur()
+            }}
+            className="block max-h-40 min-w-0 flex-1 resize-none rounded-lg bg-paper px-3 py-2.5 text-lg font-semibold outline-none focus:ring-2 focus:ring-accent/40"
+          />
+          <div className="relative shrink-0">
+            {task.scale === 'day' && (
+              <input
+                ref={date}
+                type="date"
+                tabIndex={-1}
+                aria-hidden
+                value={day ?? ''}
+                onChange={(e) => actions.setPeriod(task, e.target.value || null)}
+                className="pointer-events-none absolute inset-0 h-full w-full opacity-0"
+              />
+            )}
+            <button
+              onClick={() => (task.scale === 'day' ? date.current?.showPicker() : setTiming((v) => !v))}
+              title="날짜 바꾸기"
+              aria-label={`날짜 바꾸기, 지금 ${placeLabel(task, today)}`}
+              aria-expanded={task.scale === 'day' ? undefined : timing}
+              className={`relative flex h-12 w-12 items-center justify-center rounded-lg ${
+                timing ? 'bg-accent text-on-accent' : 'bg-paper text-ink/70 hover:bg-accent/10 hover:text-accent'
+              }`}
+            >
+              <IconCalendar className="h-5 w-5" />
+            </button>
+          </div>
         </div>
+
+        {timing && (
+          <div className="space-y-1.5">
+            {periodKey && (task.scale === 'week' || task.scale === 'month' || task.scale === 'year') && (
+              <div className="flex items-center justify-between rounded-lg bg-paper px-2 py-1.5">
+                <button
+                  aria-label="이전 기간"
+                  onClick={() => actions.setPeriod(task, shiftKey(task.scale, periodKey, -1))}
+                  className="flex h-9 w-9 items-center justify-center rounded-lg hover:bg-card"
+                >
+                  <IconChevronLeft />
+                </button>
+                <span className="text-center text-sm">
+                  <b>{periodLabel(task.scale, periodKey, today).main}</b>
+                  <span className="ml-1.5 text-sub">{periodBadge(task, today)}</span>
+                </span>
+                <button
+                  aria-label="다음 기간"
+                  onClick={() => actions.setPeriod(task, shiftKey(task.scale, periodKey, 1))}
+                  className="flex h-9 w-9 items-center justify-center rounded-lg hover:bg-card"
+                >
+                  <IconChevronRight />
+                </button>
+              </div>
+            )}
+            {task.scale === 'life' && (
+              <div className="space-y-2">
+                <div className="flex flex-wrap gap-1.5">
+                  {stages.map((st) => (
+                    <button
+                      key={st}
+                      onClick={() => actions.setPeriod(task, st)}
+                      className={`rounded-full px-3 py-1.5 text-sm ${
+                        task.life_stage === st ? 'bg-accent text-on-accent' : 'border border-line hover:bg-paper'
+                      }`}
+                    >
+                      {st}
+                    </button>
+                  ))}
+                </div>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    const v = customStage.trim()
+                    if (v) actions.setPeriod(task, v)
+                    setCustomStage('')
+                  }}
+                >
+                  <input
+                    value={customStage}
+                    onChange={(e) => setCustomStage(e.target.value)}
+                    placeholder="새 단계 이름 (예: 40대)"
+                    className={inputCls}
+                  />
+                </form>
+              </div>
+            )}
+          </div>
+        )}
 
         {task.scale === 'day' && task.scheduled_date && (
           <div className="space-y-1.5">
@@ -322,54 +325,6 @@ function SheetBody({ task, tasks, repeats, tree, stats, today, actions, onOpen, 
             />
           </div>
         )}
-
-        <div className="space-y-1.5">
-          <p className="text-xs font-semibold text-sub">상위 계획</p>
-          <div className="flex items-center gap-2 rounded-lg bg-paper px-3 py-2 text-sm">
-            <span className="min-w-0 flex-1 truncate">
-              {parent ? `${parent.title} (${SCALE_LABEL[parent.scale]})` : '없음'}
-            </span>
-            <button onClick={() => setPicking((v) => !v)} className="shrink-0 text-xs text-accent">
-              {picking ? '닫기' : '바꾸기'}
-            </button>
-            {parent && (
-              <button
-                onClick={() => {
-                  actions.setParent(task, null)
-                  setPicking(false)
-                }}
-                className="shrink-0 text-xs text-sub"
-              >
-                해제
-              </button>
-            )}
-          </div>
-          {picking && (
-            <ul className="max-h-48 overflow-y-auto rounded-lg border border-line">
-              {candidates.map(({ t, depth }) => (
-                <li key={t.id}>
-                  <button
-                    onClick={() => {
-                      actions.setParent(task, t.id)
-                      setPicking(false)
-                    }}
-                    style={{ paddingLeft: 12 + depth * 16 }}
-                    className={`flex w-full items-center gap-2 py-2 pr-3 text-left text-sm hover:bg-paper ${
-                      t.id === task.parent_id ? 'font-semibold text-accent' : ''
-                    }`}
-                  >
-                    {depth > 0 && <span className="text-sub">└</span>}
-                    <span className="min-w-0 flex-1 truncate">{t.title}</span>
-                    <span className="shrink-0 text-[11px] text-sub">{SCALE_LABEL[t.scale]}</span>
-                  </button>
-                </li>
-              ))}
-              {candidates.length === 0 && (
-                <li className="px-3 py-3 text-sm text-sub">선택할 수 있는 상위 계획이 없습니다.</li>
-              )}
-            </ul>
-          )}
-        </div>
 
         {(kids.length > 0 || adding) && (
           <div className="space-y-1.5">

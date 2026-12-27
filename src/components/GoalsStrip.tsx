@@ -5,7 +5,7 @@ import { linkChanges } from '../lib/chain'
 import { getDrag, setDrag } from '../lib/dnd'
 import type { Stat } from '../lib/tree'
 import type { Task } from '../lib/types'
-import { IconCheck, IconChevronDown } from './Icons'
+import { IconCheck, IconChevronDown, IconTarget } from './Icons'
 
 interface Props {
   tasks: Task[]
@@ -88,17 +88,27 @@ export default function GoalsStrip({ tasks, focus, stats, actions, onOpen, onPla
   }
 
   return (
-    <div className="mx-auto w-full border-b border-line px-3 py-1.5 md:max-w-xl">
+    <div className="mx-auto w-full px-3 pb-1 pt-0.5 md:max-w-xl">
       <button
         onClick={() => setOpen((v) => !v)}
         onDragEnter={() => getDrag() && setOpen(true)}
-        className="flex w-full items-center justify-between text-xs text-sub"
+        aria-expanded={open}
+        className="flex w-full items-center gap-2 rounded-xl border border-line bg-card px-3 py-2 text-xs text-sub shadow-sm transition-colors hover:border-accent hover:text-ink active:bg-accent/10"
       >
-        <span>
-          이번 주 목표 <b className="text-ink">{count(weekly)}</b> · 이번 달 목표{' '}
-          <b className="text-ink">{count(monthly)}</b>
+        <IconTarget className="h-4 w-4 shrink-0 text-accent" />
+        <span className="min-w-0 flex-1 text-left">
+          <b className="text-ink">목표</b>
+          <span className="ml-2 whitespace-nowrap">
+            이번 주 <b className="text-ink">{count(weekly)}</b>
+          </span>
+          <span className="ml-2 whitespace-nowrap">
+            이번 달 <b className="text-ink">{count(monthly)}</b>
+          </span>
         </span>
-        <IconChevronDown className={`h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`} />
+        <span className="flex shrink-0 items-center gap-0.5 font-semibold text-accent">
+          {open ? '접기' : '펼치기'}
+          <IconChevronDown className={`h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`} />
+        </span>
       </button>
       {open && (
         <div className="space-y-2 pb-1 pt-2">

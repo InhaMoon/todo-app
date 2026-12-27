@@ -174,7 +174,7 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
       onDragStart={(e) => {
         e.dataTransfer.setData('text/plain', row.task.title)
         e.dataTransfer.effectAllowed = 'move'
-        setDrag({ id: row.id, date, ghost: true, x: e.clientX })
+        setDrag({ id: row.id, date, ghost: true })
       }}
       onDragEnd={() => setDrag(null)}
       className={`flex cursor-grab items-center gap-2 active:cursor-grabbing ${row.depth % 2 ? '' : 'bg-warn/5'}`}

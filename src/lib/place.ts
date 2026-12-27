@@ -1,7 +1,7 @@
 import type { Actions } from '../hooks/useAppData'
 import { linkChanges, releaseLinks } from './chain'
 import { nodeSort, parentIn, type ColNode, type Column, type Row } from './column'
-import { pulledRight, type DragInfo } from './dnd'
+import type { DragInfo } from './dnd'
 import { endSort, placeSorts } from './sort'
 import { descendants, type Tree } from './tree'
 import type { Task } from './types'
@@ -12,7 +12,7 @@ const EDGE = 0.27
 export interface DropPlan {
   id: string
   date: string | null
-  /** release = 연속만 풀기, keep = 제자리(연속 계획을 막 끌기 시작했을 때의 안내) */
+  /** release = 연속만 풀기, keep = 제자리 (연속 계획은 여기에 놓으면 그대로) */
   mode: 'line' | 'nest' | 'link' | 'release' | 'keep'
   /** undefined = 상위 계획 유지 */
   parent: string | null | undefined
@@ -21,8 +21,6 @@ export interface DropPlan {
   order: ColNode[]
   /** 연속 묶음 밖으로 끌어내 연결이 풀림 */
   release: boolean
-  /** 끌고 있는 항목 자신의 행 위인지 */
-  own?: boolean
   /** 표시 위치 (목록 스크롤 영역 기준) */
   y: number
   h: number
@@ -76,14 +74,13 @@ export function locateDrop({ drag, col, date, tree, box, x, y }: Args): DropPlan
     y: toY(r.top),
     h: r.height,
     left: row.depth * INDENT,
-    own: row.id === drag.id,
   })
   const mine = all.find((r) => own.has(r.id) && inside(rectOf(r.id), y))
   if (mine) {
     const r = rectOf(drag.id)
     const row = all.find((x) => x.id === drag.id)
     if (!linked || !r || !row) return 'self'
-    return pull(r, row, pulledRight(drag, x, r) ? 'release' : 'keep')
+    return pull(r, row, 'keep')
   }
   const rows = all.filter((r) => !own.has(r.id))
 

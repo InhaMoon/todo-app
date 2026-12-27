@@ -256,7 +256,10 @@ export function useAppData(userId: string) {
       const settle = (ok: boolean) => {
         const n = (pending.current.get(id) ?? 1) - 1
         if (n > 0) pending.current.set(id, n)
-        else pending.current.delete(id)
+        else {
+          pending.current.delete(id)
+          chains.current.delete(id)
+        }
         if (ok) savedAt.current.set(id, Date.now())
         else {
           savedAt.current.delete(id)
@@ -345,11 +348,6 @@ export function useAppData(userId: string) {
       enqueue(task.id, () => apiUpdateTask(task.id, { title }))
     }
 
-    const setParent = (task: Task, parentId: string | null) => {
-      patchLocal(task.id, { parent_id: parentId })
-      enqueue(task.id, () => apiUpdateTask(task.id, { parent_id: parentId }))
-    }
-
     const setSort = (task: Task, n: number) => {
       patchLocal(task.id, { sort_order: n })
       enqueue(task.id, () => apiUpdateTask(task.id, { sort_order: n }))
@@ -359,11 +357,6 @@ export function useAppData(userId: string) {
     const setGhostSort = (task: Task, from: string, n: number) => {
       setEvents((prev) => prev.map((e) => (e.task_id === task.id && e.from_date === from ? { ...e, from_sort: n } : e)))
       enqueue(task.id, () => apiSetGhostSort(task.id, from, n))
-    }
-
-    const setAfter = (task: Task, afterId: string | null) => {
-      patchLocal(task.id, { after_id: afterId })
-      enqueue(task.id, () => apiUpdateTask(task.id, { after_id: afterId }))
     }
 
     /** 기간/날짜 이동. to=null 이면 백로그(일 단위만). 현재 기간 이하에서 앞으로 미루면 이월 +1 */
@@ -519,8 +512,6 @@ export function useAppData(userId: string) {
       addTask,
       toggleDone,
       renameTask,
-      setParent,
-      setAfter,
       setSort,
       setGhostSort,
       moveTask,

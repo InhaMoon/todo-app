@@ -172,10 +172,6 @@ export default function Main({ userId, email }: { userId: string; email: string 
         d.actions.setPeriod(t, key)
         join(t.id, t.parent_id, key)
       },
-      setParent: (t: Task, parentId: string | null) => {
-        d.actions.setParent(t, parentId)
-        join(t.id, parentId, t.scheduled_date)
-      },
       patchTask: (id: string, patch: TaskPatch) => {
         d.actions.patchTask(id, patch)
         if (patch.parent_id) join(id, patch.parent_id, dateOf(id))

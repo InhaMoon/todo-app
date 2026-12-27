@@ -1,3 +1,4 @@
+import { leanOn } from './domino'
 import { playAttend, playFinale, playTopple } from './sound'
 
 export type Card =
@@ -5,6 +6,8 @@ export type Card =
   | { kind: 'finale'; title: string; count: number }
 
 interface Effect {
+  /** 할 일 하나의 효과. 이어서 완료하면 새것으로 바뀐다 */
+  small: boolean
   start: number
   len: number
   draw: (g: CanvasRenderingContext2D, t: number) => void
@@ -39,7 +42,7 @@ function loop(now: number) {
   frame = requestAnimationFrame(loop)
 }
 
-function show(len: number, draw: Effect['draw'], delay = 0) {
+function show(len: number, draw: Effect['draw'], delay = 0, small = false) {
   if (!canvas) {
     canvas = document.createElement('canvas')
     canvas.setAttribute('aria-hidden', 'true')
@@ -49,8 +52,34 @@ function show(len: number, draw: Effect['draw'], delay = 0) {
     canvas.width = canvas.clientWidth * k
     canvas.height = canvas.clientHeight * k
   }
-  effects.push({ start: performance.now() + delay * 1000, len: len * 1000, draw })
+  effects.push({ start: performance.now() + delay * 1000, len: len * 1000, draw, small })
   if (!frame) frame = requestAnimationFrame(loop)
+}
+
+/** 효과 뒤의 화면을 잠깐 흐리게 해서 글자와 겹쳐 보이지 않게 한다. 가장자리는 서서히 맑아진다 */
+function veil(box: { x: number; y: number; w: number; h: number } | null, seconds: number) {
+  const el = document.createElement('div')
+  el.setAttribute('aria-hidden', 'true')
+  const edge = 'transparent, #000 28px, #000 calc(100% - 28px), transparent'
+  const fade = `linear-gradient(to right, ${edge}), linear-gradient(to bottom, ${edge})`
+  el.style.cssText = `position:fixed;pointer-events:none;opacity:0;${
+    box
+      ? `left:${box.x}px;top:${box.y}px;width:${box.w}px;height:${box.h}px;z-index:49;mask:${fade};mask-composite:intersect;`
+      : 'inset:0;z-index:44;'
+  }background:color-mix(in srgb, var(--color-paper) ${box ? 62 : 45}%, transparent);backdrop-filter:blur(${box ? 5 : 3}px)`
+  document.body.append(el)
+  const ms = seconds * 1000
+  const a = el.animate(
+    [
+      { opacity: 0 },
+      { opacity: 1, offset: Math.min(0.4, 130 / ms) },
+      { opacity: 1, offset: Math.max(0.5, 1 - 350 / ms) },
+      { opacity: 0 },
+    ],
+    { duration: ms, easing: 'ease-out' },
+  )
+  a.onfinish = () => el.remove()
+  return el
 }
 
 const PIPS = [
@@ -61,7 +90,17 @@ const PIPS = [
 ]
 
 /** 오른쪽 아래 모서리를 축으로 넘어진 도미노 한 개. x = 왼쪽 아래 모서리 */
-function tile(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, a: number, fill: string, pip: string, i: number) {
+function tile(
+  g: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  a: number,
+  fill: string,
+  pip: string,
+  i: number,
+) {
   g.save()
   g.translate(x + w, y)
   g.rotate(a)
@@ -90,16 +129,26 @@ const fall = (t: number, dur: number) => {
 
 /** 줄지어 선 도미노. 앞의 것이 뒤의 것에 닿는 순간 뒤의 것이 넘어지기 시작한다 */
 function chain(n: number, x0: number, y: number, w: number, h: number, gap: number, step: number) {
-  const rest = Math.PI / 2 - Math.asin(Math.min(0.95, w / (gap + w))) - 0.06
   const paint = [color('accent'), color('on-accent')]
+  // 매 프레임 모든 도미노를 다시 계산하지 않게 0.01라디안 단위로 기억해 둔다
+  const known = new Map<number, number>()
+  const wall = (next: number) => {
+    const k = Math.round(next * 100)
+    let a = known.get(k)
+    if (a === undefined) known.set(k, (a = leanOn(w, h, gap, k / 100)))
+    return a
+  }
   return (g: CanvasRenderingContext2D, t: number, len: number) => {
+    let next = 0
     for (let i = n - 1; i >= 0; i--) {
       const inAt = i * 0.012
       const grow = Math.min(1, Math.max(0, (t - inAt) / 0.12))
       if (grow <= 0) continue
-      const end = i === n - 1 ? Math.PI / 2 : rest
+      // 뒤의 것보다 앞서 넘어지지 않고, 언제나 뒤의 것에 기댄 채로 함께 넘어간다
+      const own = (Math.PI / 2) * fall(t - 0.16 - i * step, step * 2.4)
+      next = i === n - 1 ? own : Math.min(own, wall(next))
       g.globalAlpha = grow * Math.min(1, Math.max(0, (len - t) / 0.3))
-      tile(g, x0 + i * (gap + w), y + (1 - grow) * h * 0.3, w, h, end * fall(t - 0.16 - i * step, step * 2.4), paint[0], paint[1], i)
+      tile(g, x0 + i * (gap + w), y + (1 - grow) * h * 0.3, w, h, next, paint[0], paint[1], i)
     }
   }
 }
@@ -177,11 +226,19 @@ export function celebrateTask(n: number, label: string) {
   const x = Math.min(Math.max(8, last.x + 14), innerWidth - span - 8)
   const y = Math.max(h + 30, last.y + h / 2)
   const len = 1.25
+  const left = Math.max(-28, x - 34)
+  // 앞의 효과가 남아 있으면 겹치지 않게 치운다
+  effects = effects.filter((e) => !e.small)
+  smallVeil?.remove()
+  smallVeil = veil(
+    { x: left, y: y - h - 62, w: Math.min(innerWidth + 28, x + span + 34) - left, h: h + 104 },
+    len + 0.25,
+  )
   const row = chain(count, x, y, w, h, gap, step)
-  show(len, (g, t) => row(g, t, len))
+  show(len, (g, t) => row(g, t, len), 0, true)
   const hit = 0.16 + count * step + 0.07
   const cx = x + span - 10
-  show(0.8, drawBits(burst(cx, y - 6, 16, 190, 90), 0.8, 520), hit)
+  show(0.8, drawBits(burst(cx, y - 6, 16, 190, 90), 0.8, 520), hit, true)
   if (!label) return
   const ink = color('accent')
   const halo = color('card')
@@ -201,6 +258,7 @@ export function celebrateTask(n: number, label: string) {
       g.fillText(label, x + span - 8, ty)
     },
     hit,
+    true,
   )
 }
 
@@ -231,6 +289,8 @@ const CARD_MS = 3400
 let queue: Card[] = []
 let timer = 0
 let shown: Card | null = null
+let smallVeil: HTMLElement | null = null
+let backdrop: HTMLElement | null = null
 let listen: (c: Card | null) => void = () => {}
 
 export function onCard(fn: (c: Card | null) => void) {
@@ -245,6 +305,8 @@ export function nextCard() {
   clearTimeout(timer)
   shown = queue.shift() ?? null
   listen(shown)
+  backdrop?.remove()
+  backdrop = shown && !still() ? veil(null, CARD_MS / 1000) : null
   if (!shown) return
   if (shown.kind === 'attend') {
     playAttend()

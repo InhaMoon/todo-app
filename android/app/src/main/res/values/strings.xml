@@ -16,5 +16,5 @@
     <string name="sample_line">오늘도 첫 도미노를 넘겨 볼까요?</string>
     <string name="sample">할 일 예시</string>
     <string name="asset_statements" translatable="false">[{\"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": {\"namespace\": \"web\", \"site\": \"https://todo-app-eight-psi-69.vercel.app\"}}]</string>
-    <string name="spare">여유 되면</string>
+    <string name="spare">나머지</string>
 </resources>

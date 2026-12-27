@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { SHIELD_EVERY, SHIELD_MAX, addDays, parseDate, weekStart, type computeStreak } from '../lib/dates'
+import { STAR_MAX } from '../lib/star'
 import { IconCheck, IconFlame, IconShield } from './Icons'
 
 const INITIALS = 'SMTWTFS'
@@ -11,6 +12,9 @@ interface Props {
   done: number
   total: number
   overdue: number
+  /** 고른 Top 3의 수, 더 고를 것이 없는지 */
+  picked: number
+  decided: boolean
   /** 지난 할 일 정리 창 열기 */
   onClean: () => void
 }
@@ -30,7 +34,17 @@ function Step({ ok, children }: { ok: boolean; children: React.ReactNode }) {
   )
 }
 
-export default function StreakCard({ streak: s, checkinDates, today, done, total, overdue, onClean }: Props) {
+export default function StreakCard({
+  streak: s,
+  checkinDates,
+  today,
+  done,
+  total,
+  overdue,
+  picked,
+  decided,
+  onClean,
+}: Props) {
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -132,6 +146,11 @@ export default function StreakCard({ streak: s, checkinDates, today, done, total
                 )}
               </Step>
               <Step ok={total > 0}>오늘 할 일 하나 적기</Step>
+              <Step ok={decided}>
+                {total < STAR_MAX
+                  ? '오늘 할 일에 모두 별 붙이기'
+                  : `별로 Top 3 고르기 (${Math.min(STAR_MAX, picked)}/${STAR_MAX})`}
+              </Step>
               <Step ok={done > 0}>오늘 할 일 하나 완료하기</Step>
             </ul>
           )}

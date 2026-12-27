@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { celebrate, celebrateTask, justTouched } from '../lib/celebrate'
 import { addDays, computeStreak, weekStart, weekdayKo } from '../lib/dates'
-import { useAppData } from '../hooks/useAppData'
+import { useAppData, type NewNode } from '../hooks/useAppData'
+import { useTabDrag } from '../hooks/useTabDrag'
 import { SCALE_LABEL, buildTree, computeStats, descendants } from '../lib/tree'
-import { STAR_MAX, isStar } from '../lib/star'
+import { isStar, kidsOnDay, pickStars } from '../lib/star'
 import { RecentDropsContext, UNDO_MS } from '../lib/drops'
 import type { Task } from '../lib/types'
 import TodayView from './TodayView'
@@ -18,6 +19,9 @@ import Settings from './Settings'
 import StatsView from './StatsView'
 import StreakCard from './StreakCard'
 
+const TABS = ['planner', 'plan', 'backlog', 'stats'] as const
+type Tab = (typeof TABS)[number]
+
 interface Ask {
   kind: 'done' | 'drop' | 'delete'
   task: Task
@@ -29,7 +33,7 @@ export default function Main({ userId, email }: { userId: string; email: string 
   const d = useAppData(userId)
   const [showSettings, setShowSettings] = useState(false)
   const [showGuide, setShowGuide] = useState(false)
-  const [tab, setTab] = useState<'planner' | 'plan' | 'backlog' | 'stats'>('planner')
+  const [tab, setTab] = useState<Tab>('planner')
   /** 장기계획의 달력에서 고른 날짜. 없으면 오늘 */
   const [startDate, setStartDate] = useState<string | null>(null)
   const [sheetId, setSheetId] = useState<string | null>(null)
@@ -65,6 +69,7 @@ export default function Main({ userId, email }: { userId: string; email: string 
     () => d.tasks.filter((t) => t.scale === 'day' && t.scheduled_date === d.today && t.status !== 'dropped'),
     [d.tasks, d.today],
   )
+  const picks = useMemo(() => pickStars(todayList), [todayList])
   const todayDone = todayList.filter((t) => t.status === 'done').length
   const latest = useRef({ tree, recent, todayList })
   useEffect(() => {
@@ -84,10 +89,10 @@ export default function Main({ userId, email }: { userId: string; email: string 
     } else if (mine && n === day.length && n > 1)
       celebrate({ kind: 'finale', title: `오늘 할 일 ${n}개 끝!`, count: n })
     else {
-      const stars = day.filter(isStar)
+      const { list: stars, full } = pickStars(day)
       const now = stars.filter((t) => list.some((x) => x.id === t.id))
-      if (now.length && stars.length === STAR_MAX && stars.every((t) => t.status === 'done' || now.includes(t)))
-        celebrate({ kind: 'finale', title: '오늘의 3 완료!', count: n })
+      if (now.length && full && stars.every((t) => t.status === 'done' || now.includes(t)))
+        celebrate({ kind: 'finale', title: 'Top 3 완료!', count: n })
     }
   }, [])
 
@@ -128,6 +133,13 @@ export default function Main({ userId, email }: { userId: string; email: string 
     }
     return {
       ...d.actions,
+      // 별은 같은 날의 하위까지 함께 붙이고 뗀다
+      setStar: (t: Task, on: boolean, date = t.scheduled_date) =>
+        d.actions.setStar(t, on, date, kidsOnDay(latest.current.tree, t.id, date)),
+      addNode: (p: NewNode) => {
+        const up = p.parent_id ? latest.current.tree.byId.get(p.parent_id) : undefined
+        d.actions.addNode(up && isStar(up) && p.key === up.scheduled_date ? { ...p, star_on: p.key } : p)
+      },
       toggleDone: (t: Task) => {
         const rest = t.status === 'done' ? [] : below(t.id, true)
         if (rest.length) setAsk({ kind: 'done', task: t, rest })
@@ -199,6 +211,11 @@ export default function Main({ userId, email }: { userId: string; email: string 
     setStartDate(date)
     setTab('planner')
   }, [])
+  const openTab = useCallback((k: Tab) => {
+    setStartDate(null)
+    setTab(k)
+  }, [])
+  const { from, over, target } = useTabDrag(tab, openTab)
 
   const backlog = useMemo(
     () => tasks.filter((t) => t.scale === 'day' && t.status === 'todo' && !t.scheduled_date),
@@ -213,10 +230,10 @@ export default function Main({ userId, email }: { userId: string; email: string 
   const [cleaned, setCleaned] = useState<string | null>(null)
   if (d.fresh && overdue.length === 0 && cleaned !== d.today) setCleaned(d.today)
 
-  // 출석: 지난 할 일을 모두 정리했고 오늘 할 일을 하나 이상 완료했을 때 (서버도 같은 기준으로 기록한다)
-  const earned = d.fresh && !streak.checkedToday && overdue.length === 0 && todayDone > 0
+  // 출석: 지난 할 일을 모두 정리하고, Top 3를 고르고, 오늘 할 일을 하나 이상 완료했을 때 (서버도 같은 기준으로 기록한다)
+  const earned = d.fresh && !streak.checkedToday && overdue.length === 0 && picks.decided && todayDone > 0
   const { checkIn } = d.actions
-  const progress = `${todayDone}/${overdue.length}`
+  const progress = `${todayDone}/${overdue.length}/${picks.decided}`
   const counted = useRef(progress)
   useEffect(() => {
     // 여기서 방금 완료하거나 정리했을 때만 적는다. 다른 기기에서 한 일은 서버가 적는다
@@ -238,10 +255,46 @@ export default function Main({ userId, email }: { userId: string; email: string 
     })
   }, [earned, progress, checkIn, d.checkinDates, d.today, streak.shields])
 
+  const view = (k: Tab) =>
+    k === 'planner' ? (
+      <TodayView
+        tasks={tasks}
+        events={d.events}
+        tree={tree}
+        stats={stats}
+        today={d.today}
+        start={startDate ?? d.today}
+        actions={actions}
+        onOpen={openNode}
+      />
+    ) : k === 'plan' ? (
+      <PlanView
+        tasks={tasks}
+        tree={tree}
+        stats={stats}
+        today={d.today}
+        actions={actions}
+        onOpen={openNode}
+        onDay={openDay}
+        carrying={from !== null}
+      />
+    ) : k === 'stats' ? (
+      <StatsView tasks={tasks} checkinDates={d.checkinDates} today={d.today} />
+    ) : (
+      <BacklogView
+        tasks={backlog}
+        repeats={d.repeats}
+        tree={tree}
+        today={d.today}
+        actions={actions}
+        onOpen={openNode}
+      />
+    )
+
   return (
     <RecentDropsContext value={drops}>
-      <div className="flex h-dvh w-full flex-col bg-paper text-ink">
-        <header className="order-[-2] flex items-center gap-1 border-b border-line px-2 py-2 md:gap-3 md:px-3">
+      <div className="flex h-dvh w-full flex-col bg-paper pb-[env(safe-area-inset-bottom)] text-ink">
+        <header className="flex items-center gap-1 border-b border-line px-2 py-2 md:gap-3 md:px-3">
           <div className="hidden flex-1 md:block" />
           <div className="flex min-w-0 flex-1 items-center justify-between gap-2 md:gap-4">
             <Logo />
@@ -252,6 +305,8 @@ export default function Main({ userId, email }: { userId: string; email: string 
               done={todayDone}
               total={todayList.length}
               overdue={overdue.length}
+              picked={picks.list.length}
+              decided={picks.decided}
               onClean={() => setCleaned(null)}
             />
           </div>
@@ -264,6 +319,29 @@ export default function Main({ userId, email }: { userId: string; email: string 
             </button>
           </div>
         </header>
+
+        <nav className="flex shrink-0 border-b border-line bg-card md:justify-center md:gap-2 md:px-3">
+          {(
+            [
+              ['planner', '일일계획'],
+              ['plan', '장기계획'],
+              ['backlog', `대기 ${backlog.filter((t) => !recent.has(t.id)).length}`],
+              ['stats', '통계'],
+            ] as const
+          ).map(([k, label]) => (
+            <button
+              key={k}
+              onClick={() => openTab(k)}
+              {...(k === 'stats' ? {} : target(k))}
+              className={`flex-1 py-2 text-sm font-medium transition-colors md:flex-none md:px-6 ${
+                over === k ? 'bg-accent/15' : ''
+              } ${tab === k ? 'text-accent' : 'text-sub hover:text-ink'}`}
+            >
+              {label}
+              <span className={`mx-auto mt-1 block h-0.5 w-8 rounded ${tab === k ? 'bg-accent' : ''}`} />
+            </button>
+          ))}
+        </nav>
 
         {import.meta.env.DEV && (
           <div className="flex flex-wrap items-center gap-2 border-b border-dashed border-line px-3 py-1.5 text-xs text-sub">
@@ -319,68 +397,24 @@ export default function Main({ userId, email }: { userId: string; email: string 
               <div key={i} className="h-full flex-1 animate-pulse rounded-2xl bg-line/60" />
             ))}
           </div>
-        ) : tab === 'planner' ? (
-          <TodayView
-            tasks={tasks}
-            events={d.events}
-            tree={tree}
-            stats={stats}
-            today={d.today}
-            start={startDate ?? d.today}
-            actions={actions}
-            onOpen={openNode}
-          />
         ) : (
-          <div className="flex min-h-0 w-full flex-1 flex-col">
-            {tab === 'plan' ? (
-              <PlanView
-                tasks={tasks}
-                tree={tree}
-                stats={stats}
-                today={d.today}
-                actions={actions}
-                onOpen={openNode}
-                onDay={openDay}
-              />
-            ) : tab === 'stats' ? (
-              <StatsView tasks={tasks} checkinDates={d.checkinDates} today={d.today} />
-            ) : (
-              <BacklogView
-                tasks={backlog}
-                repeats={d.repeats}
-                tree={tree}
-                today={d.today}
-                actions={actions}
-                onOpen={openNode}
-              />
-            )}
-          </div>
+          <main className="relative flex min-h-0 flex-1 flex-col">
+            {TABS.filter((k) => k === tab || k === from).map((k) => (
+              // 끌기 시작한 화면이 사라지면 끌기가 끊기므로, 놓을 때까지 안 보이게 남겨 둔다
+              <div
+                key={k}
+                data-parked={k === tab ? undefined : ''}
+                className={
+                  k === tab
+                    ? 'flex min-h-0 w-full flex-1 flex-col'
+                    : 'pointer-events-none invisible absolute inset-0 flex flex-col'
+                }
+              >
+                {view(k)}
+              </div>
+            ))}
+          </main>
         )}
-
-        <nav className="flex border-t border-line bg-card pb-[env(safe-area-inset-bottom)] md:order-[-1] md:justify-center md:gap-2 md:border-b md:border-t-0 md:px-3 md:pb-0">
-          {(
-            [
-              ['planner', '일일계획'],
-              ['plan', '장기계획'],
-              ['backlog', `대기 ${backlog.filter((t) => !recent.has(t.id)).length}`],
-              ['stats', '통계'],
-            ] as const
-          ).map(([k, label]) => (
-            <button
-              key={k}
-              onClick={() => {
-                setStartDate(null)
-                setTab(k)
-              }}
-              className={`flex-1 py-3 text-sm font-medium transition-colors md:flex-none md:px-6 md:py-2 ${
-                tab === k ? 'text-accent' : 'text-sub hover:text-ink'
-              }`}
-            >
-              {label}
-              {tab === k && <span className="mx-auto mt-1 block h-0.5 w-8 rounded bg-accent" />}
-            </button>
-          ))}
-        </nav>
 
         {sheetId && (
           <NodeSheet

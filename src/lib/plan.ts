@@ -1,3 +1,5 @@
+import type { Actions } from '../hooks/useAppData'
+import { releaseLinks } from './chain'
 import { addDays, monthStart, weekStart } from './dates'
 import { SCALE_RANK, taskPeriod, type Tree } from './tree'
 import type { Task } from './types'
@@ -28,3 +30,10 @@ export const slotTasks = (tasks: Task[], tree: Tree, scale: Task['scale'], key: 
   tasks
     .filter((t) => t.scale === scale && t.status !== 'dropped' && taskPeriod(t) === key && !holder(tree, t))
     .sort((a, b) => Number(a.status === 'done') - Number(b.status === 'done') || byOrder(a, b))
+
+/** 할 일을 이 기간의 계획으로 바꾼다. 더 작은 단위의 계획 아래에는 둘 수 없으므로 그때만 상위에서 떼어 낸다 */
+export function makePlan(t: Task, scale: Task['scale'], key: string | null, tree: Tree, actions: Actions) {
+  for (const [id, after] of releaseLinks([...tree.byId.values()], t.id)) actions.patchTask(id, { after_id: after })
+  const up = t.parent_id ? tree.byId.get(t.parent_id) : undefined
+  actions.toPlan(t, scale, key, up && SCALE_RANK[up.scale] >= SCALE_RANK[scale] ? up.id : null)
+}

@@ -183,6 +183,9 @@ public class WidgetTest {
         View v = draw("three", true, true, 340, 420);
         assertEquals("★ 1/2  ·  2/7", ((TextView) v.findViewById(R.id.count)).getText().toString());
         assertEquals(8, ((ListView) v.findViewById(R.id.list)).getAdapter().getCount());
+        for (int i : new int[] {2, 3}) tasks.getJSONObject(i).put("star_on", today.toString());
+        SyncJob.sync(context);
+        assertEquals("상위와 함께 고른 하위는 따로 세지 않는다", 2, new Today.Picks(store.tasks()).ids.size());
         draw("three-narrow", false, true, 160, 260);
     }
 
@@ -247,7 +250,14 @@ public class WidgetTest {
         assertTrue(mood(9).line, mood(9).line.contains("2개"));
         late = 0;
         SyncJob.sync(context);
-        assertTrue("오늘 하나를 끝냈고 지난 것이 없다", mood(9).attended);
+        assertFalse("Top 3를 고르기 전", mood(9).attended);
+        assertTrue(mood(9).line, mood(9).line.contains("Top 3") || mood(9).line.contains("셋"));
+        for (int i : new int[] {0, 1}) tasks.getJSONObject(i).put("star_on", today.toString());
+        SyncJob.sync(context);
+        assertFalse("둘만 고름", mood(9).attended);
+        tasks.getJSONObject(4).put("star_on", today.toString());
+        SyncJob.sync(context);
+        assertTrue("오늘 하나를 끝냈고, 골랐고, 지난 것이 없다", mood(9).attended);
         assertEquals(3, mood(9).streak);
         store.setDone("d", false);
         assertFalse(mood(9).attended);
@@ -271,6 +281,7 @@ public class WidgetTest {
         assertEquals(1, m.size());
         assertTrue(m.getAllNotifications().get(0).extras.getString("android.title").contains("2일 연속"));
         late = 0;
+        for (int i : new int[] {0, 1, 4}) tasks.getJSONObject(i).put("star_on", today.toString());
         SyncJob.sync(context);
         TodayWidget.renderAll(context);
         assertEquals("출석하면 치운다", 0, m.size());

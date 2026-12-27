@@ -30,6 +30,7 @@ export interface NewNode {
   parent_id?: string | null
   after_id?: string | null
   sort_order?: number
+  star_on?: string | null
 }
 
 /** 탭을 오갈 때 전체 다시 불러오기의 최소 간격 */
@@ -153,7 +154,10 @@ export function useAppData(userId: string) {
 
   useEffect(() => {
     if (!fresh) return
-    const id = setTimeout(() => writeCache(userId, { tasks, events, checkins: checkinDates, dayStartHour, repeats }), 500)
+    const id = setTimeout(
+      () => writeCache(userId, { tasks, events, checkins: checkinDates, dayStartHour, repeats }),
+      500,
+    )
     return () => clearTimeout(id)
   }, [fresh, userId, tasks, events, checkinDates, dayStartHour, repeats])
 
@@ -301,7 +305,7 @@ export function useAppData(userId: string) {
         updated_at: ts,
         deleted_at: null,
         repeat_id: null,
-        star_on: null,
+        star_on: p.star_on ?? null,
       }
       setTasks((prev) => [...prev, t])
       const plain = p.scale === 'day' && !p.parent_id
@@ -316,6 +320,7 @@ export function useAppData(userId: string) {
                 parent_id: p.parent_id ?? null,
                 after_id: p.after_id ?? null,
                 sort_order: p.sort_order ?? 0,
+                ...(p.star_on ? { star_on: p.star_on } : {}),
                 ...pp,
               },
         ),
@@ -405,11 +410,13 @@ export function useAppData(userId: string) {
       enqueue(id, () => apiUpdateTask(id, patch))
     }
 
-    /** 오늘의 3으로 고르거나 뺀다 */
-    const setStar = (task: Task, on: boolean) => patchTask(task.id, { star_on: on ? task.scheduled_date : null })
+    /** date 의 Top 3로 고르거나 뺀다. kids = 같이 바꿀 하위 */
+    const setStar = (task: Task, on: boolean, date = task.scheduled_date, kids: Task[] = []) => {
+      for (const t of [task, ...kids]) if (!on || t.star_on !== date) patchTask(t.id, { star_on: on ? date : null })
+    }
 
-    /** 날짜 없는 할 일을 주간·월간·연간 계획으로 바꾼다 */
-    const toPlan = (task: Task, scale: Scale, key: string, parentId: string | null) =>
+    /** 할 일을 주간·월간·연간 계획으로 바꾼다 */
+    const toPlan = (task: Task, scale: Scale, key: string | null, parentId: string | null) =>
       patchTask(task.id, { scale, ...periodPatch(scale, key), parent_id: parentId, sort_order: endSort() })
 
     const moveMany = (list: Task[], to: string | null) => {

@@ -6,7 +6,7 @@ import { monthDay, parseDate, relativeShort, weekdayRel } from '../lib/dates'
 import { getDrag, setDrag } from '../lib/dnd'
 import { useRecentDrops } from '../lib/drops'
 import { loadDraft, saveDraft } from '../lib/drafts'
-import { STAR_MAX, isStar, starFamily } from '../lib/star'
+import { STAR_MAX, isStar, pickStars } from '../lib/star'
 import type { Tree } from '../lib/tree'
 import type { Task } from '../lib/types'
 import { arrowTone } from '../lib/tones'
@@ -16,6 +16,7 @@ import { IconArrowRight, IconChevronDown } from './Icons'
 import { StarBox } from './Stars'
 import SyncScroll from './SyncScroll'
 import TaskItem from './TaskItem'
+import UndoDrop from './UndoDrop'
 
 interface Props {
   date: string
@@ -45,10 +46,11 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
   const [unfolded, setUnfolded] = useState(false)
   const [overStar, setOverStar] = useState(false)
 
-  const { col, top, picks } = useMemo(() => {
-    const lifted = isPast ? new Set<string>() : starFamily(tasks)
+  const { col, top, stars } = useMemo(() => {
+    const stars = pickStars(isPast ? [] : tasks)
+    const lifted = stars.family
     return {
-      picks: isPast ? [] : tasks.filter(isStar),
+      stars,
       top: lifted.size
         ? buildColumn(
             tasks.filter((t) => lifted.has(t.id)),
@@ -60,7 +62,7 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
     }
   }, [tasks, ghosts, tree, isPast])
   const { body, drop, handlers } = useRowDrop(col, date, tree, actions)
-  const full = picks.length >= STAR_MAX
+  const { list: picks, full } = stars
   const folded = full && !unfolded
   const todo = [...(top?.blocks ?? []), ...col.blocks].flatMap((b) =>
     b.rows.filter((x) => !x.ghost && x.task.status === 'todo' && !recent.has(x.id)).map((x) => x.task),
@@ -73,13 +75,13 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
   const rest = col.blocks.flatMap((b) => b.rows.filter((x) => !x.ghost))
   const showBox = picks.length > 0 || (isToday && todo.length > 0)
 
-  /** 오늘의 3 위에 놓으면 고른 것이 된다 */
+  /** Top 3 위에 놓으면 고른 것이 된다 */
   const starDrop = {
     onDragOver: (e: React.DragEvent) => {
       const g = getDrag()
       const t = g && !g.ghost && !g.plan ? tree.byId.get(g.id) : undefined
       e.stopPropagation()
-      const ok = !!t && t.status === 'todo' && t.scale === 'day' && (!full || (isStar(t) && t.scheduled_date === date))
+      const ok = !!t && t.scale === 'day' && stars.can(t) && (t.status === 'todo' || t.scheduled_date === date)
       if (ok) e.preventDefault()
       if (ok !== overStar) setOverStar(ok)
     },
@@ -94,10 +96,10 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
       setDrag(null)
       if (!t || (isStar(t) && t.scheduled_date === date)) return
       if (t.scheduled_date !== date) actions.moveTask(t, date)
-      actions.patchTask(t.id, { star_on: date })
+      actions.setStar(t, true, date)
     },
   }
-  /** 오늘의 3에서 아래 목록으로 끌어 내리면 빠진다 */
+  /** Top 3에서 아래 목록으로 끌어 내리면 빠진다 */
   const listDrop = {
     ...handlers,
     onDragEnter: () => {
@@ -105,7 +107,10 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
     },
     onDrop: (e: React.DragEvent) => {
       const t = tree.byId.get(getDrag()?.id ?? '')
-      if (drop && t && isStar(t) && t.scheduled_date === date) actions.setStar(t, false)
+      const out = drop && t && t.scheduled_date === date && stars.family.has(t.id)
+      if (out && isStar(t)) actions.setStar(t, false)
+      // 상위는 위에 남으므로 떼어 내야 아래로 내려온다
+      if (out && t.parent_id && stars.family.has(t.parent_id)) actions.patchTask(t.id, { parent_id: null })
       handlers.onDrop(e)
     },
   }
@@ -204,8 +209,8 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
         {showBox && (
           <div {...starDrop} className={overStar ? 'rounded-2xl outline-2 outline-accent' : ''}>
             <StarBox
-              title={isToday ? '오늘의 3' : '이날의 3'}
               picked={Math.min(STAR_MAX, picks.length)}
+              all={stars.decided}
               done={picks.filter((t) => t.status === 'done').length}
             >
               {top && (
@@ -213,7 +218,6 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
                   {top.blocks.map((b) => (
                     <FamilyCard key={b.key} block={b} today={today} onOpen={onOpen}>
                       {b.rows.map((row) => {
-                        const on = isStar(row.task)
                         return (
                           <TaskItem
                             key={row.id}
@@ -221,8 +225,8 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
                             today={today}
                             actions={actions}
                             onOpen={onOpen}
-                            big={on}
-                            star={on ? 'on' : undefined}
+                            big={picks.includes(row.task)}
+                            star={isStar(row.task) ? 'on' : 'off'}
                           />
                         )
                       })}
@@ -240,7 +244,7 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
             className="flex w-full items-center gap-1.5 rounded-xl px-2 py-2.5 text-sm text-sub hover:bg-card hover:text-ink"
           >
             <IconChevronDown className={`h-4 w-4 transition-transform ${folded ? '-rotate-90' : ''}`} />
-            <span className="font-semibold">여유 되면</span>
+            <span className="font-semibold">나머지</span>
             <span className="text-xs">
               {rest.filter((x) => x.task.status === 'done').length}/{rest.length}
             </span>
@@ -270,7 +274,11 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
                         today={today}
                         actions={actions}
                         onOpen={onOpen}
-                        star={isToday && !full && row.task.status === 'todo' ? 'off' : undefined}
+                        star={
+                          isToday && stars.can(row.task) && (row.task.status === 'todo' || !stars.decided)
+                            ? 'off'
+                            : undefined
+                        }
                       />
                     ),
                   )}
@@ -288,17 +296,29 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
           <details className="pt-1">
             <summary className="cursor-pointer select-none text-xs text-sub">포기 {dropped.length}</summary>
             <ul className="mt-1 space-y-0.5">
-              {dropped.map((t) => (
-                <li key={t.id} className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-sub">
-                  <span className="flex-1 truncate line-through">{t.title}</span>
-                  <button
-                    onClick={() => actions.restoreTask(t)}
-                    className="rounded px-2 py-1 text-xs hover:bg-paper hover:text-ink"
-                  >
-                    되돌리기
-                  </button>
-                </li>
-              ))}
+              {dropped.map((t) =>
+                recent.has(t.id) ? (
+                  <li key={t.id} className="rounded-lg bg-danger/10 px-2 py-1">
+                    <UndoDrop task={t} />
+                  </li>
+                ) : (
+                  <li key={t.id} className="flex items-center gap-1 rounded-lg px-2 py-1 text-sm text-sub">
+                    <span className="min-w-0 flex-1 truncate line-through">{t.title}</span>
+                    <button
+                      onClick={() => actions.restoreTask(t)}
+                      className="shrink-0 rounded-lg px-2 py-1.5 text-xs hover:bg-card hover:text-ink"
+                    >
+                      되돌리기
+                    </button>
+                    <button
+                      onClick={() => actions.deleteTask(t)}
+                      className="shrink-0 rounded-lg px-2 py-1.5 text-xs text-danger hover:bg-danger/10"
+                    >
+                      삭제
+                    </button>
+                  </li>
+                ),
+              )}
             </ul>
           </details>
         )}

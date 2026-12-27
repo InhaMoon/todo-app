@@ -19,6 +19,8 @@ export function FamilyCard({
   children: React.ReactNode
 }) {
   const onlyGhosts = block.rows.every((r) => r.ghost)
+  const day = block.label?.scheduled_date
+  const sameDay = !!day && day === block.rows[0].task.scheduled_date
   return (
     <li
       className={`overflow-hidden rounded-xl border ${
@@ -33,7 +35,7 @@ export function FamilyCard({
         >
           <IconTarget className="h-3.5 w-3.5 shrink-0 text-accent" />
           <span className="min-w-0 truncate font-semibold">{block.label.title}</span>
-          <span className="shrink-0 text-[10px]">{placeLabel(block.label, today)}</span>
+          {!sameDay && <span className="shrink-0 text-[10px]">{placeLabel(block.label, today)}</span>}
         </button>
       )}
       <ul>{children}</ul>

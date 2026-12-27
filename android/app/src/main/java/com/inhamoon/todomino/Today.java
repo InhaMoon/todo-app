@@ -17,7 +17,7 @@ final class Today {
     static final class Task {
         String id, title, parent, after, created;
         boolean done;
-        /** 오늘의 3으로 고름 */
+        /** Top 3로 고름 */
         boolean star;
         double sort;
     }
@@ -60,15 +60,34 @@ final class Today {
         return streak;
     }
 
+    /** 고른 할 일. 상위와 함께 고른 하위는 상위 하나로 센다 (웹의 star.ts, db/011 과 같은 기준) */
+    static final class Picks {
+        final Set<String> ids = new HashSet<>();
+        /** 고른 할 일과 그 하위 전부 */
+        final Set<String> family = new HashSet<>();
+        /** 3개를 골랐거나, 할 일이 그보다 적어 전부 골랐는지. 출석 조건이다 */
+        final boolean decided;
+
+        Picks(List<Task> tasks) {
+            for (Task t : tasks) if (t.star) family.add(t.id);
+            Set<String> under = new HashSet<>();
+            for (boolean more = true; more; ) {
+                more = false;
+                for (Task t : tasks) {
+                    if (!family.contains(t.parent)) continue;
+                    more |= under.add(t.id);
+                    more |= family.add(t.id);
+                }
+            }
+            for (Task t : tasks) if (t.star && !under.contains(t.id)) ids.add(t.id);
+            decided = !tasks.isEmpty() && (ids.size() >= 3 || tasks.stream().allMatch(t -> family.contains(t.id)));
+        }
+    }
+
     /** 고른 할 일과 그 하위를 맨 위에, 나머지는 나누는 줄 아래에 */
     static List<Row> sections(List<Task> tasks) {
-        Set<String> lifted = new HashSet<>();
-        for (Task t : tasks) if (t.star) lifted.add(t.id);
+        Set<String> lifted = new Picks(tasks).family;
         if (lifted.isEmpty()) return rows(tasks);
-        for (boolean more = true; more; ) {
-            more = false;
-            for (Task t : tasks) if (lifted.contains(t.parent) && lifted.add(t.id)) more = true;
-        }
         List<Task> top = new ArrayList<>();
         List<Task> rest = new ArrayList<>();
         for (Task t : tasks) (lifted.contains(t.id) ? top : rest).add(t);

@@ -16,7 +16,7 @@ interface Props {
   onOpen: (t: Task) => void
   /** 별 단추: 고름 / 고를 수 있음. 없으면 보이지 않는다 */
   star?: 'on' | 'off'
-  /** 오늘의 3으로 고른 항목은 크게 */
+  /** Top 3로 고른 항목은 크게 */
   big?: boolean
 }
 

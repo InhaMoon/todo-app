@@ -12,7 +12,7 @@ import {
   type Stat,
   type Tree,
 } from '../lib/tree'
-import { STAR_MAX, isStar } from '../lib/star'
+import { isStar, pickStars } from '../lib/star'
 import type { Repeat, Task } from '../lib/types'
 import AddChild from './AddChild'
 import RepeatPicker from './RepeatPicker'
@@ -142,7 +142,7 @@ function SheetBody({ task, tasks, repeats, tree, stats, today, actions, onOpen, 
 
   const starred = isStar(task)
   const canStar =
-    !!day && day >= today && (starred || tasks.filter((t) => isStar(t) && t.scheduled_date === day).length < STAR_MAX)
+    !!day && day >= today && (starred || pickStars(tasks.filter((t) => t.scheduled_date === day)).can(task))
 
   const run = (fn: () => void) => {
     fn()
@@ -349,17 +349,22 @@ function SheetBody({ task, tasks, repeats, tree, stats, today, actions, onOpen, 
 
         <div className="flex justify-end gap-2 pt-1">
           {task.status === 'dropped' ? (
-            <button
-              onClick={() => actions.restoreTask(task)}
-              className="flex-1 rounded-lg border border-line py-2.5 text-sm hover:bg-paper"
-            >
-              되돌리기
-            </button>
+            <>
+              <button
+                onClick={() => actions.restoreTask(task)}
+                className="flex-1 rounded-lg border border-line py-2.5 text-sm hover:bg-paper"
+              >
+                되돌리기
+              </button>
+              <FootBtn label="삭제" danger onClick={() => run(() => actions.deleteTask(task))}>
+                <IconX className="h-5 w-5 text-danger" />
+              </FootBtn>
+            </>
           ) : (
             <>
-              {canStar && task.status !== 'done' && (
+              {canStar && (
                 <FootBtn
-                  label={starred ? '오늘의 3에서 빼기' : '오늘의 3으로 고르기'}
+                  label={starred ? 'Top 3에서 빼기' : 'Top 3로 고르기'}
                   on={starred}
                   onClick={() => actions.setStar(task, !starred)}
                 >

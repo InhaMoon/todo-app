@@ -48,6 +48,11 @@ final class Mood {
         "아주 작은 것도 좋아요. 하나 적어요",
         "오늘 나를 위해 할 일 하나는?",
     };
+    private static final String[] PICK = {
+        "별을 눌러 Top 3를 골라 볼까요?",
+        "오늘 꼭 넘길 도미노 셋은?",
+        "Top 3만 정하면 반은 온 거예요",
+    };
     private static final String[] DONE = {
         "출석 완료! 역시 믿고 있었어요",
         "오늘도 해냈어요. 멋져요!",
@@ -88,8 +93,9 @@ final class Mood {
         List<Today.Task> tasks = store.tasks();
         long done = tasks.stream().filter(t -> t.done).count();
         int overdue = store.overdue();
+        boolean decided = new Today.Picks(tasks).decided;
         // 서버 응답을 기다리지 않고 같은 기준으로 바로 인정한다
-        boolean attended = dates.contains(today.toString()) || done > 0 && overdue == 0;
+        boolean attended = dates.contains(today.toString()) || done > 0 && overdue == 0 && decided;
         if (attended) dates.add(today.toString());
         int streak = Today.streak(dates, today);
         int slot = slot(now);
@@ -101,6 +107,7 @@ final class Mood {
             lines = ALL;
         } else if (!attended && overdue > 0) lines = CLEAN;
         else if (!attended && tasks.isEmpty()) lines = PLAN;
+        else if (!attended && !decided) lines = PICK;
         // 같은 시간대에는 같은 대사, 날과 시간대가 바뀌면 다음 대사
         int pick = Math.floorMod(today.toEpochDay() * 3 + slot, lines.length);
         return new Mood(attended, streak, face, lines[pick].contains("%d") ? String.format(lines[pick], overdue) : lines[pick]);

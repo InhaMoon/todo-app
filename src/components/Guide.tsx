@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react'
+import { leans } from '../lib/domino'
 import { APK_URL, APK_VERSION } from '../lib/apk'
 import { IconArrowRight, IconCheck, IconFlame, IconPlus, IconRepeat, IconShield, IconStar, IconX } from './Icons'
 import { Mino } from './Celebration'
@@ -131,6 +133,8 @@ const Add = () => (
     </Row>
   </>
 )
+/** 다 넘어진 도미노 여섯 개의 기울기 */
+const LEAN = leans(6, 6, 8, 28, 9)
 const Done = () => (
   <>
     <Mv
@@ -163,7 +167,7 @@ const Done = () => (
           [38, {}],
           [41, { o: 1 }],
           [44 + i * 3, { r: 0 }],
-          [49 + i * 3, { r: i === 5 ? 90 : 62 }],
+          [49 + i * 3, { r: LEAN[i] }],
           [88, {}],
           [93, { o: 0 }],
         ]}
@@ -183,7 +187,7 @@ const Three = () => {
         at={62}
         className="h-[96px] w-[208px] rounded-xl border-2 border-accent/50 bg-accent/10 px-2 pt-0.5 text-[10px] font-bold"
       >
-        오늘의 3
+        Top 3
       </Show>
       {names.map((n, i) => (
         <Mv
@@ -236,6 +240,45 @@ const Three = () => {
     </>
   )
 }
+const Family = () => (
+  <>
+    {(
+      [
+        ['여행 준비', 36, 16, 208],
+        ['짐 싸기', 58, 50, 186],
+        ['표 사기', 58, 84, 186],
+      ] as const
+    ).map(([t, x, y, w], i) => (
+      <span key={t} className={`${card} absolute h-7`} style={{ left: x, top: y, width: w }}>
+        <span className={ring} />
+        <span className="flex-1">{t}</span>
+        <span className="relative h-4 w-4 text-sub/60">
+          <IconStar className="absolute h-4 w-4" hollow />
+          <Mv
+            k={[
+              [0, { o: 0, s: 0.4 }],
+              [28 + i * 6, {}],
+              [31 + i * 6, { o: 1, s: 1.4 }],
+              [34 + i * 6, { s: 1 }],
+            ]}
+            className="text-accent"
+          >
+            <IconStar className="h-4 w-4" />
+          </Mv>
+        </span>
+      </span>
+    ))}
+    <Finger
+      k={[
+        [0, { x: 262, y: 120 }],
+        [18, { x: 228, y: 30 }],
+        [34, {}],
+        [50, { x: 264, y: 120 }],
+      ]}
+      press={[[24, 28]]}
+    />
+  </>
+)
 const Move = () => (
   <>
     <Col x={6} title="오늘" on />
@@ -539,55 +582,74 @@ const Plant = () => (
     />
   </Cal>
 )
+/** 화면 위의 탭 줄 */
+const TabBar = ({ k }: { k: Frames }) => (
+  <>
+    <span className="absolute left-3 top-2 grid h-7 w-[254px] grid-cols-4 rounded-lg border border-line bg-card text-center text-[10px] font-semibold leading-7 text-sub">
+      {['일일계획', '장기계획', '대기', '통계'].map((t) => (
+        <span key={t}>{t}</span>
+      ))}
+    </span>
+    <Mv k={k} className="z-10 h-7 w-[63px] rounded-lg border-b-2 border-accent bg-accent/15" />
+  </>
+)
 const Hold = () => (
   <>
-    <Mv
+    <TabBar
       k={[
-        [0, { x: 40, y: 12 }],
-        [30, {}],
-        [34, { s: 1.05 }],
-        [60, { x: -30, y: 84, s: 0.8 }],
-        [66, {}],
-        [69, { o: 0 }],
+        [0, { x: 139, y: 8 }],
+        [44, {}],
+        [46, { x: 12 }],
       ]}
-      className={`${card} z-10 h-7 w-[200px]`}
-    >
-      <span className="flex-1">사진 정리</span>
-      <IconPlus className="h-3.5 w-3.5 text-sub" />
-    </Mv>
-    <Mv
-      k={[
-        [0, { x: 100, y: 10, s: 0.2, o: 0 }],
-        [14, {}],
-        [16, { o: 0.5 }],
-        [30, { s: 1.3 }],
-        [33, { o: 0 }],
-      ]}
-      className="z-20 h-8 w-8 rounded-full border-[3px] border-flame"
     />
-    <Show
-      x={12}
-      y={78}
-      at={32}
-      className="grid w-[256px] grid-cols-2 gap-2 text-center text-[11px] font-bold text-accent"
+    <Mv
+      k={[
+        [0, { x: 12, y: 44, o: 0 }],
+        [46, {}],
+        [52, { o: 1 }],
+      ]}
+      className="h-[86px] w-[254px] rounded-xl border border-accent/60 bg-today p-1.5 text-[10px] font-bold"
     >
-      <span className="flex h-12 items-center justify-center rounded-xl border-2 border-dashed border-accent bg-accent/15">
-        일일계획으로
-      </span>
-      <span className="flex h-12 items-center justify-center rounded-xl border-2 border-dashed border-accent bg-card">
-        장기계획으로
-      </span>
-    </Show>
+      오늘
+    </Mv>
+    <Row
+      w={234}
+      k={[
+        [0, { x: 22, y: 64, o: 0 }],
+        [46, {}],
+        [52, { o: 1 }],
+      ]}
+    >
+      산책하기
+    </Row>
+    <Mv
+      k={[
+        [0, { x: 22, y: 56 }],
+        [16, {}],
+        [20, { s: 1.05 }],
+        [34, { x: -40, y: 14, s: 0.8, o: 0.85 }],
+        [54, {}],
+        [66, { x: 22, y: 96, s: 1.02, o: 1 }],
+        [72, {}],
+        [75, { s: 1, y: 98 }],
+      ]}
+      className={`${card} z-20 h-6 w-[234px]`}
+    >
+      <span className={ring} />
+      사진 정리
+    </Mv>
     <Finger
       k={[
-        [0, { x: 200, y: 60 }],
-        [12, { x: 116, y: 26 }],
-        [34, {}],
-        [60, { x: 74, y: 100 }],
-        [70, {}],
-        [84, { x: 180, y: 60 }],
+        [0, { x: 200, y: 120 }],
+        [12, { x: 104, y: 68 }],
+        [20, {}],
+        [34, { x: 42, y: 26 }],
+        [54, {}],
+        [66, { x: 104, y: 108 }],
+        [74, {}],
+        [86, { x: 220, y: 124 }],
       ]}
-      press={[[14, 66]]}
+      press={[[14, 72]]}
     />
   </>
 )
@@ -652,14 +714,15 @@ const Again = () => (
 )
 const Attend = () => (
   <>
-    {['지난 할 일 모두 정리', '오늘 할 일 하나 완료'].map((t, i) => (
-      <span key={t} className={`${card} absolute left-3 h-7 w-[150px]`} style={{ top: 32 + i * 38 }}>
+    {['지난 할 일 모두 정리', '별로 Top 3 고르기', '오늘 할 일 하나 완료'].map((t, i) => (
+      <span key={t} className={`${card} absolute left-3 h-7 w-[150px]`} style={{ top: 16 + i * 38 }}>
         <span className={ring} />
         {t}
       </span>
     ))}
-    <Tick x={20.5} y={39} at={18} />
-    <Tick x={20.5} y={77} at={38} />
+    <Tick x={20.5} y={23} at={12} />
+    <Tick x={20.5} y={61} at={27} />
+    <Tick x={20.5} y={99} at={42} />
     <Mv
       k={[
         [0, { x: 176, y: 30, o: 1 }],
@@ -685,16 +748,19 @@ const Attend = () => (
     </Mv>
     <Finger
       k={[
-        [0, { x: 130, y: 120 }],
-        [12, { x: 28, y: 46 }],
-        [22, {}],
-        [32, { x: 28, y: 84 }],
-        [42, {}],
-        [54, { x: 130, y: 124 }],
+        [0, { x: 130, y: 124 }],
+        [8, { x: 28, y: 30 }],
+        [15, {}],
+        [22, { x: 28, y: 68 }],
+        [30, {}],
+        [37, { x: 28, y: 106 }],
+        [45, {}],
+        [56, { x: 140, y: 126 }],
       ]}
       press={[
-        [16, 19],
-        [36, 39],
+        [10, 13],
+        [25, 28],
+        [40, 43],
       ]}
     />
   </>
@@ -876,19 +942,39 @@ const Phone = () => (
   </>
 )
 
-const GROUPS: { name: string; items: [string, string, () => React.ReactNode][] }[] = [
+type Item = [title: string, text: string, scene: () => React.ReactNode]
+
+/** 한꺼번에 움직이면 느려지므로 한 쪽에 2~3개씩만 그린다 */
+const PAGES: { name: string; items: Item[] }[] = [
   {
     name: '일일계획',
     items: [
       ['추가', '칸에 적고 Enter.', Add],
       ['완료', '동그라미를 누르면 끝.', Done],
-      ['오늘의 3', '별 3개를 고르면 크게 보이고 나머지는 접힙니다.', Three],
-      ['날짜와 순서 바꾸기', '꾹 눌러 끌어다 놓습니다. 화면 끝에 대면 다음 날로 넘어갑니다.', Move],
+      ['자세히', '이름을 누르면 날짜, 반복, 상위 계획, 포기, 삭제가 있습니다.', Detail],
+    ],
+  },
+  {
+    name: 'Top 3',
+    items: [
+      ['Top 3', '별 3개를 고르면 크게 보이고 나머지는 접힙니다.', Three],
+      ['하위까지 한 번에', '상위에 별을 붙이면 하위도 붙고, 하나로 셉니다. 하위만 골라도 됩니다.', Family],
+    ],
+  },
+  {
+    name: '옮기기',
+    items: [
+      ['날짜와 순서', '꾹 눌러 끌어다 놓습니다. 화면 끝에 대면 다음 날로 넘어갑니다.', Move],
+      ['다른 탭으로', '끌면서 위의 탭에 대면 그 탭이 열립니다. 원하는 자리에 놓습니다.', Hold],
+      ['날짜 넘기기', '옆으로 밉니다. "오늘"을 누르면 돌아옵니다.', Swipe],
+    ],
+  },
+  {
+    name: '묶기',
+    items: [
       ['하위 계획', '다른 할 일의 왼쪽 절반에 놓습니다.', Nest],
       ['이어서 하기', '오른쪽 절반에 놓으면 순서가 묶입니다.', Link],
-      ['자세히', '이름을 누르면 날짜, 반복, 상위 계획, 포기, 삭제가 있습니다.', Detail],
       ['이월 화살표', '미룬 할 일은 옮겨 간 자리가 선으로 남습니다.', Trace],
-      ['날짜 넘기기', '옆으로 밉니다. "오늘"을 누르면 돌아옵니다.', Swipe],
     ],
   },
   {
@@ -896,19 +982,13 @@ const GROUPS: { name: string; items: [string, string, () => React.ReactNode][] }
     items: [
       ['목표 적기', '주 옆의 +로 주간 목표를, 위 칸에 월간과 연간 목표를 적습니다.', Goal],
       ['목표를 할 일로', '목표를 달력 날짜에 놓으면 그날 할 일이 됩니다.', Plant],
-    ],
-  },
-  {
-    name: '대기',
-    items: [
-      ['넘기기', '꾹 누르거나 끌어서 일일계획, 장기계획으로 보냅니다.', Hold],
-      ['반복', '요일이나 날짜를 고르면 알아서 생깁니다.', Again],
+      ['반복', '이름을 눌러 요일이나 날짜를 고르면 알아서 생깁니다.', Again],
     ],
   },
   {
     name: '출석',
     items: [
-      ['출석 조건', '지난 할 일을 정리하고, 오늘 할 일을 하나 완료하면 출석입니다.', Attend],
+      ['출석 조건', '지난 할 일을 정리하고, Top 3를 고르고, 하나를 완료하면 출석입니다.', Attend],
       ['지난 할 일 정리', '며칠을 쉬었어도 밀린 날이 모두 나옵니다.', Clean],
       ['보호권', '7일 출석마다 1개, 최대 2개. 빠진 날에 저절로 쓰입니다.', Shield],
     ],
@@ -925,24 +1005,42 @@ const GROUPS: { name: string; items: [string, string, () => React.ReactNode][] }
 
 /** 움직이는 사용법 */
 export default function Guide({ onClose }: { onClose: () => void }) {
+  const [at, setAt] = useState(0)
+  const go = (n: number) => setAt((v) => Math.min(PAGES.length - 1, Math.max(0, v + n)))
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowLeft') go(-1)
+      if (e.key === 'ArrowRight') go(1)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+  const last = at === PAGES.length - 1
+
   return (
     <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/40 md:p-4" onClick={onClose}>
       <div
         role="dialog"
         aria-label="사용법"
         onClick={(e) => e.stopPropagation()}
-        className="flex h-dvh w-full max-w-3xl flex-col bg-card shadow-xl md:h-auto md:max-h-[90dvh] md:rounded-2xl"
+        className="flex h-dvh w-full max-w-5xl flex-col bg-card shadow-xl md:h-auto md:max-h-[90dvh] md:rounded-2xl"
       >
         <div className="flex items-center gap-1 border-b border-line px-3 py-2">
           <h2 className="mr-1 shrink-0 text-base font-bold">사용법</h2>
           <div className="no-scrollbar flex min-w-0 flex-1 gap-1 overflow-x-auto">
-            {GROUPS.map((g) => (
+            {PAGES.map((p, i) => (
               <button
-                key={g.name}
-                onClick={() => document.getElementById(`guide-${g.name}`)?.scrollIntoView({ behavior: 'smooth' })}
-                className="shrink-0 rounded-full border border-line px-2.5 py-1 text-xs text-sub hover:text-ink"
+                key={p.name}
+                ref={(el) => {
+                  if (i === at) el?.scrollIntoView({ inline: 'center', block: 'nearest' })
+                }}
+                onClick={() => setAt(i)}
+                aria-current={i === at ? 'page' : undefined}
+                className={`shrink-0 rounded-full border px-2.5 py-1 text-xs ${
+                  i === at ? 'border-accent bg-accent text-on-accent' : 'border-line text-sub hover:text-ink'
+                }`}
               >
-                {g.name}
+                {p.name}
               </button>
             ))}
           </div>
@@ -954,29 +1052,43 @@ export default function Guide({ onClose }: { onClose: () => void }) {
             <IconX className="h-5 w-5" />
           </button>
         </div>
-        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-3 md:p-4">
-          {GROUPS.map((g) => (
-            <section key={g.name} id={`guide-${g.name}`} className="space-y-2">
-              <h3 className="text-sm font-bold text-accent">{g.name}</h3>
-              <ul className="grid gap-3 md:grid-cols-2">
-                {g.items.map(([title, text, Scene]) => (
-                  <li key={title} className="rounded-2xl border border-line p-2">
-                    <Stage label={`${title} 움직이는 그림`}>
-                      <Scene />
-                    </Stage>
-                    <p className="px-1 pt-2 text-sm">
-                      <b>{title}</b> <span className="text-sub">{text}</span>
-                    </p>
-                    {Scene === Phone && (
-                      <a href={APK_URL} className="mt-1 block px-1 text-sm font-semibold text-accent underline">
-                        위젯 앱 받기 ({APK_VERSION})
-                      </a>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </section>
+        <ul
+          key={at}
+          className="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto p-3 md:p-4 lg:min-h-[16rem] lg:grid-cols-3"
+        >
+          {PAGES[at].items.map(([title, text, Scene]) => (
+            <li key={title} className="rounded-2xl border border-line p-2">
+              <Stage label={`${title} 움직이는 그림`}>
+                <Scene />
+              </Stage>
+              <p className="px-1 pt-2 text-sm">
+                <b>{title}</b> <span className="text-sub">{text}</span>
+              </p>
+              {Scene === Phone && (
+                <a href={APK_URL} className="mt-1 block px-1 text-sm font-semibold text-accent underline">
+                  위젯 앱 받기 ({APK_VERSION})
+                </a>
+              )}
+            </li>
           ))}
+        </ul>
+        <div className="flex items-center gap-2 border-t border-line p-3 text-sm">
+          <button
+            onClick={() => go(-1)}
+            disabled={at === 0}
+            className="flex-1 rounded-lg border border-line py-2.5 hover:bg-paper disabled:opacity-40"
+          >
+            이전
+          </button>
+          <span className="w-14 shrink-0 text-center text-sub">
+            {at + 1} / {PAGES.length}
+          </span>
+          <button
+            onClick={() => (last ? onClose() : go(1))}
+            className="flex-1 rounded-lg bg-accent py-2.5 font-semibold text-on-accent hover:bg-accent-hover"
+          >
+            {last ? '닫기' : '다음'}
+          </button>
         </div>
       </div>
     </div>

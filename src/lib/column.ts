@@ -67,12 +67,14 @@ export function parentIn(nodes: Map<string, ColNode>, task: Task, ghost: boolean
 }
 
 /** 다른 칸에 남아 있는 하위 계획 수를 짧게 */
-function awayLabel(nodes: Map<string, ColNode>, tree: Tree, id: string): string {
+function awayLabel(nodes: Map<string, ColNode>, tree: Tree, id: string, day: string | null): string {
   let dated = 0
   let later = 0
   for (const k of tree.children.get(id) ?? []) {
     const here = nodes.get(k.id)
     if (k.status !== 'todo' || (here && !here.ghost)) continue
+    // 별을 붙여 Top 3에 따로 올라간 하위는 같은 날에 있다
+    if (k.scheduled_date && k.scheduled_date === day) continue
     if (k.scheduled_date) dated++
     else later++
   }
@@ -154,7 +156,7 @@ export function buildColumn(tasks: Task[], ghosts: Ghost[], tree: Tree): Column 
         guides,
         blocked,
         before: blocked && !linked ? pred : null,
-        away: n.ghost ? '' : awayLabel(nodes, tree, n.id),
+        away: n.ghost ? '' : awayLabel(nodes, tree, n.id, n.task.scheduled_date),
       })
       const kids = children.get(n.id) ?? []
       const next = depth > 0 ? [...guides, !last] : guides

@@ -3,7 +3,7 @@ import type { Actions } from '../hooks/useAppData'
 import { addDays, monthDay, monthStart, parseDate, weekRelative, weekStart, weekdayKo, yearStart } from '../lib/dates'
 import { chainTasks, linkChanges, releaseLinks } from '../lib/chain'
 import { getDrag, pulledRight, setDrag } from '../lib/dnd'
-import { canHold, holder, monthWeeks, shownInside, slotTasks } from '../lib/plan'
+import { canHold, holder, makePlan, monthWeeks, shownInside, slotTasks } from '../lib/plan'
 import { endSort, placeSorts } from '../lib/sort'
 import { DEFAULT_STAGES, descendants, shiftKey, taskPeriod, type Stat, type Tree } from '../lib/tree'
 import type { Scale, Task } from '../lib/types'
@@ -19,6 +19,8 @@ interface Props {
   actions: Actions
   onOpen: (t: Task) => void
   onDay: (date: string) => void
+  /** 다른 탭에서 할 일을 끌고 온 중. 목표가 없는 주도 놓을 자리로 보여 준다 */
+  carrying: boolean
 }
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
@@ -73,7 +75,7 @@ function PageButton({ label, onClick, children }: { label: string; onClick: () =
 }
 
 /** 위에 연간·월간 계획, 아래에 작은 달력과 화살표로 이어진 주간 계획을 놓는 화면. 폭이 좁아져도 배치는 같다 */
-export default function PlanView({ tasks, tree, stats, today, actions, onOpen, onDay }: Props) {
+export default function PlanView({ tasks, tree, stats, today, actions, onOpen, onDay, carrying }: Props) {
   const [month, setMonth] = useState(() => monthStart(today))
   const [stage, setStage] = useState(DEFAULT_STAGES[0])
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set())
@@ -117,8 +119,11 @@ export default function PlanView({ tasks, tree, stats, today, actions, onOpen, o
 
   const dragged = () => {
     const d = getDrag()
-    return d?.plan ? tree.byId.get(d.id) : undefined
+    const t = d && !d.ghost ? tree.byId.get(d.id) : undefined
+    return d?.plan || t?.status === 'todo' ? t : undefined
   }
+  /** 다른 탭에서 끌고 온 할 일은 놓은 칸의 계획으로 바뀐다 */
+  const turns = (me: Task, scale: Scale) => !getDrag()?.plan && me.scale === 'day' && scale !== 'day'
   const linkedTo = (me: Task) => !!me.after_id || tasks.some((x) => x.after_id === me.id)
 
   /** 같은 단위: 위/아래 끝 = 순서, 가운데 왼쪽 = 하위로, 가운데 오른쪽 = 이어서. 더 큰 단위 위 = 하위로 */
@@ -132,9 +137,13 @@ export default function PlanView({ tasks, tree, stats, today, actions, onOpen, o
       return linkedTo(me) ? { id: t.id, zone: pulledRight(d, e.clientX, r) ? 'release' : 'keep' } : null
     if (descendants(tree, me.id).has(t.id) || !canHold(t, me)) return null
     if (me.after_id === t.id && right) return { id: t.id, zone: 'release' }
-    if (t.scale !== me.scale) return me.parent_id === t.id ? null : { id: t.id, zone: 'hold' }
     const f = (e.clientY - r.top) / r.height
     const openKids = !collapsed.has(t.id) && (tree.children.get(t.id) ?? []).some((k) => shownInside(t, k))
+    if (t.scale !== me.scale) {
+      if (turns(me, t.scale) && (f < 0.25 || (f > 0.75 && !openKids)))
+        return { id: t.id, zone: f < 0.25 ? 'before' : 'after' }
+      return me.parent_id === t.id ? null : { id: t.id, zone: 'hold' }
+    }
     return { id: t.id, zone: f < 0.25 ? 'before' : f > 0.75 && !openKids ? 'after' : right ? 'link' : 'nest' }
   }
 
@@ -148,12 +157,13 @@ export default function PlanView({ tasks, tree, stats, today, actions, onOpen, o
     actions.moveTask(me, key)
   }
 
-  const place = (me: Task, t: Task, zone: Zone) => {
+  const place = (me: Task, t: Task, zone: Zone, turn: boolean) => {
     if (zone === 'keep') return
     if (zone === 'release') return release(me.id)
     const inside = zone === 'nest' || zone === 'hold'
     const box = holder(tree, t)
     const key = taskPeriod(t)
+    if (turn && !inside) makePlan(me, t.scale, key, tree, actions)
     const parent = inside ? t.id : box ? box.id : holder(tree, me) ? null : me.parent_id
     const list = inside
       ? []
@@ -202,9 +212,10 @@ export default function PlanView({ tasks, tree, stats, today, actions, onOpen, o
       e.stopPropagation()
       const z = zoneOf(e, t)
       const me = dragged()
+      const turn = !!me && turns(me, t.scale)
       setDrop(null)
       setDrag(null)
-      if (z && me) place(me, t, z.zone)
+      if (z && me) place(me, t, z.zone, turn)
     },
     tree,
     stats,
@@ -245,6 +256,7 @@ export default function PlanView({ tasks, tree, stats, today, actions, onOpen, o
   })
   const slot = (scale: Scale, key: string) =>
     target(key + scale, (me) => {
+      if (turns(me, scale)) return () => makePlan(me, scale, key, tree, actions)
       if (me.scale !== scale) return null
       if (taskPeriod(me) !== key) return () => toPeriod(me, key)
       return linkedTo(me) ? () => release(me.id) : null
@@ -289,7 +301,7 @@ export default function PlanView({ tasks, tree, stats, today, actions, onOpen, o
   /** 목표가 있는 주만 카드를 만든다 */
   const cards = weeks
     .map((w, i) => ({ w, i, list: slotTasks(tasks, tree, 'week', w) }))
-    .filter((c) => c.list.length > 0 || writing === c.w)
+    .filter((c) => c.list.length > 0 || writing === c.w || carrying)
 
   const dayCell = (d: string) => {
     const s = byDate.get(d)

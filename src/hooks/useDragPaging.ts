@@ -41,6 +41,7 @@ export function useDragPaging(boxRef: RefObject<HTMLElement | null>, page: (dir:
       const box = boxRef.current
       const drag = getDrag()
       if (!box || !drag || drag.plan) return
+      if (box.closest('[data-parked]')) return stop()
       const r = box.getBoundingClientRect()
       if (e.clientY < r.top || e.clientY > r.bottom) return stop()
       const edgeX = Math.min(56, r.width * 0.12)

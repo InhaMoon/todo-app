@@ -189,7 +189,7 @@ export default function CleanupModal({ items, todayList, today, streak, actions 
           <h2 className="text-xl font-bold">지난 할 일 정리</h2>
           <p className="text-sm text-sub">
             {dates > 1 ? `${dates}일 동안 밀린 할 일 ${items.length}개입니다. ` : ''}
-            {streak > 0 ? `🔥 ${streak}일 연속 중. ` : ''}정리한 뒤 오늘 할 일을 하나 완료하면 출석입니다.
+            {streak > 0 ? `🔥 ${streak}일 연속 중. ` : ''}정리한 뒤 Top 3를 고르고 하나를 완료하면 출석입니다.
           </p>
         </div>
         {repeats.length > 0 && (

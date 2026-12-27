@@ -26,7 +26,7 @@ export default function BacklogView({ tasks, tree, today, actions, onOpen }: Pro
   const [title, setTitle] = useState('')
   const [adding, setAdding] = useState<string | null>(null)
   const { items: recent } = useRecentDrops()
-  const col = useMemo(() => buildColumn(tasks, [], tree, false), [tasks, tree])
+  const col = useMemo(() => buildColumn(tasks, [], tree), [tasks, tree])
   const { body, drop, handlers } = useRowDrop(col, null, tree, actions)
 
   function submit(e: React.FormEvent) {
@@ -54,7 +54,7 @@ export default function BacklogView({ tasks, tree, today, actions, onOpen }: Pro
       <div ref={body} {...handlers} className="relative min-h-[50vh]">
         {drop && drop.mode === 'line' && <DropLine y={drop.y} left={drop.left} release={drop.release} />}
         {drop && drop.mode !== 'line' && (
-          <div className="absolute right-0 z-20" style={{ top: drop.y, left: drop.left, height: drop.h }}>
+          <div className="pointer-events-none absolute right-0 z-20" style={{ top: drop.y, left: drop.left, height: drop.h }}>
             <DropZones mode={drop.mode} own={drop.own} />
           </div>
         )}
@@ -63,7 +63,7 @@ export default function BacklogView({ tasks, tree, today, actions, onOpen }: Pro
             <FamilyCard key={b.key} block={b} today={today} onOpen={onOpen}>
               {b.rows.map((row) =>
                 recent.has(row.id) ? (
-                  <RowShell key={row.id} row={row} data-row-id={row.id}>
+                  <RowShell key={row.id} row={row} data-row-id={row.id} className="bg-danger/10!">
                     <UndoDrop task={row.task} />
                   </RowShell>
                 ) : (

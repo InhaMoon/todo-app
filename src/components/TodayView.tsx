@@ -8,6 +8,7 @@ import type { Task, TaskEvent } from '../lib/types'
 import DayColumn from './DayColumn'
 import { COLUMN_BOX } from '../lib/column'
 import { getDrag } from '../lib/dnd'
+import { useGlide } from '../hooks/useGlide'
 import { useDragPaging } from '../hooks/useDragPaging'
 import { useRecentDrops } from '../lib/drops'
 import GoalsStrip from './GoalsStrip'
@@ -19,9 +20,6 @@ const EMPTY_GHOSTS: Ghost[] = []
 
 /** 보고 있는 날짜에서 이만큼 떨어진 칸까지만 내용을 그린다 */
 const NEAR = 4
-
-/** 끌면서 옆 날짜로 넘어가는 데 걸리는 시간 */
-const PAGE_MS = 280
 
 const DAY_TONE: Record<string, string> = { 일: 'text-danger', 토: 'text-sat' }
 
@@ -107,15 +105,19 @@ export default function TodayView({ tasks, events, tree, stats, today, actions, 
   const raf = useRef(0)
   const [focus, setFocus] = useState(today)
 
-  const scrollToDate = useCallback((date: string, smooth: boolean) => {
-    const box = scroller.current
-    const el = box?.querySelector<HTMLElement>(`[data-date="${date}"]`)
-    if (!box || !el) return
-    box.scrollTo({
-      left: el.offsetLeft - (box.clientWidth - el.offsetWidth) / 2,
-      behavior: smooth ? 'smooth' : 'auto',
-    })
-  }, [])
+  const glide = useGlide(scroller)
+  const scrollToDate = useCallback(
+    (date: string, smooth: boolean) => {
+      // 이동하는 동안 칸이 새로 그려지면 요소가 바뀌므로 매번 다시 찾는다
+      const at = () => {
+        const box = scroller.current
+        const el = box?.querySelector<HTMLElement>(`[data-date="${date}"]`)
+        return box && el ? el.offsetLeft - (box.clientWidth - el.offsetWidth) / 2 : null
+      }
+      glide(at, smooth)
+    },
+    [glide],
+  )
 
   useLayoutEffect(() => {
     scrollToDate(today, false)
@@ -163,23 +165,7 @@ export default function TodayView({ tasks, events, tree, stats, today, actions, 
   useEffect(() => {
     focusRef.current = focus
   }, [focus])
-  // 끄는 중에는 브라우저의 부드러운 스크롤이 동작하지 않아 직접 옮긴다
-  const page = useCallback((dir: 1 | -1) => {
-    const box = scroller.current
-    const el = box?.querySelector<HTMLElement>(`[data-date="${addDays(focusRef.current, dir)}"]`)
-    if (!box || !el) return
-    const from = box.scrollLeft
-    const to = el.offsetLeft - (box.clientWidth - el.offsetWidth) / 2
-    const start = performance.now()
-    box.style.scrollSnapType = 'none'
-    const step = (now: number) => {
-      const k = Math.min(1, Math.max(0, (now - start) / PAGE_MS))
-      box.scrollLeft = from + (to - from) * (1 - (1 - k) ** 3)
-      if (k < 1) requestAnimationFrame(step)
-      else box.style.scrollSnapType = ''
-    }
-    requestAnimationFrame(step)
-  }, [])
+  const page = useCallback((dir: 1 | -1) => scrollToDate(addDays(focusRef.current, dir), true), [scrollToDate])
   useDragPaging(scroller, page)
 
   const stat = (d: string) => {

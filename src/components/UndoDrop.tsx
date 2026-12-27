@@ -6,17 +6,17 @@ export default function UndoDrop({ task }: { task: Task }) {
   const { undo } = useRecentDrops()
   return (
     <div className="relative flex min-h-9 w-full items-center gap-2">
-      <span className="min-w-0 flex-1 truncate text-sm text-sub line-through">{task.title}</span>
-      <span className="shrink-0 text-xs text-sub">포기함</span>
+      <span className="min-w-0 flex-1 truncate text-sm text-danger line-through">{task.title}</span>
+      <span className="shrink-0 text-xs font-semibold text-danger">포기함</span>
       <button
         onClick={() => undo(task.id)}
-        className="shrink-0 rounded-lg bg-accent px-3 py-1.5 text-sm font-semibold text-on-accent hover:bg-accent-hover"
+        className="shrink-0 rounded-lg bg-danger px-3 py-1.5 text-sm font-semibold text-on-accent hover:opacity-90"
       >
         실행 취소
       </button>
       <span
         aria-hidden
-        className="undo-bar absolute -bottom-1.5 left-0 h-0.5 w-full origin-left rounded-full bg-accent"
+        className="undo-bar absolute -bottom-1.5 left-0 h-0.5 w-full origin-left rounded-full bg-danger"
         style={{ animationDuration: `${UNDO_MS}ms` }}
       />
     </div>

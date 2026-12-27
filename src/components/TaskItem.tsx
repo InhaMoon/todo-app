@@ -12,11 +12,10 @@ interface Props {
   row: Row
   today: string
   actions: Actions
-  draggable: boolean
   onOpen: (t: Task) => void
 }
 
-function TaskItem({ row, today, actions, draggable, onOpen }: Props) {
+function TaskItem({ row, today, actions, onOpen }: Props) {
   const task = row.task
   const dropped = useRecentDrops().items.has(task.id)
   const isDone = task.status === 'done'
@@ -24,7 +23,7 @@ function TaskItem({ row, today, actions, draggable, onOpen }: Props) {
 
   if (dropped)
     return (
-      <RowShell row={row} data-row-id={task.id}>
+      <RowShell row={row} data-row-id={task.id} className="bg-danger/10!">
         <UndoDrop task={task} />
       </RowShell>
     )
@@ -34,7 +33,7 @@ function TaskItem({ row, today, actions, draggable, onOpen }: Props) {
       row={row}
       data-node={date ? `${task.id}@${date}` : undefined}
       data-row-id={task.id}
-      draggable={draggable}
+      draggable
       onDragStart={(e) => {
         if (!date) return
         e.dataTransfer.setData('text/plain', task.title)
@@ -42,7 +41,7 @@ function TaskItem({ row, today, actions, draggable, onOpen }: Props) {
         setDrag({ id: task.id, date, ghost: false, x: e.clientX })
       }}
       onDragEnd={() => setDrag(null)}
-      className={draggable ? 'cursor-grab active:cursor-grabbing' : ''}
+      className="cursor-grab active:cursor-grabbing"
     >
       <div className="flex items-center gap-2.5">
         <button
@@ -92,10 +91,5 @@ function sameRow(a: Row, b: Row) {
 
 export default memo(
   TaskItem,
-  (a, b) =>
-    sameRow(a.row, b.row) &&
-    a.today === b.today &&
-    a.actions === b.actions &&
-    a.draggable === b.draggable &&
-    a.onOpen === b.onOpen,
+  (a, b) => sameRow(a.row, b.row) && a.today === b.today && a.actions === b.actions && a.onOpen === b.onOpen,
 )

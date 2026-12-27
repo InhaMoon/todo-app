@@ -55,7 +55,7 @@ function NodeRow({ node, ctx, before, blocked }: { node: Task; ctx: Ctx; before?
 
   if (dropped)
     return (
-      <li className="rounded-xl border border-line bg-card px-3 py-2">
+      <li className="rounded-xl border border-danger/40 bg-danger/10 px-3 py-2">
         <UndoDrop task={node} />
       </li>
     )

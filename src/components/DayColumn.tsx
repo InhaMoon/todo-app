@@ -36,9 +36,7 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
   }
   const { items: recent } = useRecentDrops()
 
-  // 지난 날은 완료 항목도 흔적과 함께 자유롭게 정렬, 오늘 이후는 끝난 묶음을 아래로 내림
-  const sink = date >= today
-  const col = useMemo(() => buildColumn(tasks, ghosts, tree, sink), [tasks, ghosts, tree, sink])
+  const col = useMemo(() => buildColumn(tasks, ghosts, tree), [tasks, ghosts, tree])
   const { body, drop, handlers } = useRowDrop(col, date, tree, actions)
   const todo = col.blocks.flatMap((b) =>
     b.rows.filter((x) => !x.ghost && x.task.status === 'todo' && !recent.has(x.id)).map((x) => x.task),
@@ -143,7 +141,7 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
       <SyncScroll contentRef={body}>
         {drop && drop.mode === 'line' && <DropLine y={drop.y} left={drop.left} release={drop.release} />}
         {drop && drop.mode !== 'line' && (
-          <div className="absolute right-0 z-20" style={{ top: drop.y, left: drop.left, height: drop.h }}>
+          <div className="pointer-events-none absolute right-0 z-20" style={{ top: drop.y, left: drop.left, height: drop.h }}>
             <DropZones mode={drop.mode} own={drop.own} />
           </div>
         )}
@@ -155,14 +153,7 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onJump, 
                   row.ghost ? (
                     ghostRow(row, row.ghost)
                   ) : (
-                    <TaskItem
-                      key={row.id}
-                      row={row}
-                      today={today}
-                      actions={actions}
-                      draggable={!b.sunk}
-                      onOpen={onOpen}
-                    />
+                    <TaskItem key={row.id} row={row} today={today} actions={actions} onOpen={onOpen} />
                   ),
                 )}
               </FamilyCard>

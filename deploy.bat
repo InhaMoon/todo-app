@@ -13,7 +13,4 @@ git add -A >> deploy.log 2>&1
 git commit -m "update %date% %time%" >> deploy.log 2>&1
 git push -u origin main >> deploy.log 2>&1
 echo exit code: %errorlevel% >> deploy.log
-type deploy.log
-echo.
-echo ===== finished. close this window =====
-pause
+exit

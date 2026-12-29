@@ -59,22 +59,27 @@ function TaskItem({ row, today, actions, onOpen, star, big }: Props) {
           {isDone && <IconCheck className={big ? 'h-5 w-5' : 'h-3.5 w-3.5'} />}
         </button>
 
-        <button onClick={() => onOpen(task)} className="min-w-0 flex-1 py-1 text-left">
-          <span
-            className={`block break-words leading-snug ${big ? 'text-lg font-bold' : 'text-[15px]'} ${
-              isDone ? 'text-ink/65 line-through' : row.blocked ? 'text-sub' : ''
-            }`}
-          >
-            {task.title}
-            {task.repeat_id && <IconRepeat className="ml-1.5 inline h-3.5 w-3.5 align-[-2px] text-sub" />}
-            <Rolled task={task} />
-          </span>
-          {row.away && (
-            <span className="mt-1 inline-block rounded-full bg-accent/10 px-2 py-0.5 text-[11px] font-semibold text-accent">
-              하위 {row.away}
+        <button
+          onClick={() => onOpen(task)}
+          className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5 py-1 text-left"
+        >
+          <span className="min-w-0 flex-1 basis-28">
+            <span
+              className={`block break-words leading-snug ${big ? 'text-lg font-bold' : 'text-[15px]'} ${
+                isDone ? 'text-ink/65 line-through' : row.blocked ? 'text-sub' : ''
+              }`}
+            >
+              {task.title}
+              {task.repeat_id && <IconRepeat className="ml-1.5 inline h-3.5 w-3.5 align-[-2px] text-sub" />}
             </span>
-          )}
-          {row.before && <BeforeLabel task={row.before} today={today} />}
+            {row.away && (
+              <span className="mt-1 inline-block rounded-full bg-accent/10 px-2 py-0.5 text-[11px] font-semibold text-accent">
+                하위 {row.away}
+              </span>
+            )}
+            {row.before && <BeforeLabel task={row.before} today={today} />}
+          </span>
+          <Rolled task={task} />
         </button>
         {star && <StarButton on={star === 'on'} onClick={() => actions.setStar(task, star === 'off')} />}
       </div>

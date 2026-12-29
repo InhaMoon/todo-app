@@ -95,38 +95,43 @@ function PlanRow({ node, ctx, before, blocked }: { node: Task; ctx: PlanCtx; bef
         >
           {done && <IconCheck className={isDay ? 'h-3 w-3' : 'h-3.5 w-3.5'} />}
         </button>
-        <button onClick={() => ctx.onOpen(node)} className="min-w-0 flex-1 px-1 py-1 text-left">
-          {above && (
-            <span className="mb-0.5 flex items-center gap-1 text-[11px] text-sub">
-              <IconTarget className="h-3 w-3 shrink-0 text-accent" />
-              <span className="truncate">{above.title}</span>
+        <button
+          onClick={() => ctx.onOpen(node)}
+          className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5 px-1 py-1 text-left"
+        >
+          <span className="min-w-0 flex-1 basis-28">
+            {above && (
+              <span className="mb-0.5 flex items-center gap-1 text-[11px] text-sub">
+                <IconTarget className="h-3 w-3 shrink-0 text-accent" />
+                <span className="truncate">{above.title}</span>
+              </span>
+            )}
+            <span className="flex flex-wrap items-baseline gap-x-2">
+              <span
+                className={`min-w-0 break-words ${isDay ? 'text-[13px] md:text-sm' : 'text-sm font-medium leading-snug md:text-base'} ${
+                  done ? 'text-ink/65 line-through' : blocked ? 'text-sub' : ''
+                }`}
+              >
+                {node.title}
+              </span>
+              {isDay && <span className="shrink-0 text-[11px] text-sub">{placeLabel(node, today)}</span>}
+              {!isDay && s && s.total > 1 && (
+                <span className="shrink-0 text-xs text-sub">
+                  {s.done}/{s.total}
+                </span>
+              )}
             </span>
-          )}
-          <span className="flex flex-wrap items-baseline gap-x-2">
-            <span
-              className={`min-w-0 break-words ${isDay ? 'text-[13px] md:text-sm' : 'text-sm font-medium leading-snug md:text-base'} ${
-                done ? 'text-ink/65 line-through' : blocked ? 'text-sub' : ''
-              }`}
-            >
-              {node.title}
-              <Rolled task={node} />
-            </span>
-            {isDay && <span className="shrink-0 text-[11px] text-sub">{placeLabel(node, today)}</span>}
+            {before && <BeforeLabel task={before} today={today} />}
             {!isDay && s && s.total > 1 && (
-              <span className="shrink-0 text-xs text-sub">
-                {s.done}/{s.total}
+              <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-line">
+                <span
+                  className="block h-full rounded-full bg-accent transition-all"
+                  style={{ width: `${(s.done / s.total) * 100}%` }}
+                />
               </span>
             )}
           </span>
-          {before && <BeforeLabel task={before} today={today} />}
-          {!isDay && s && s.total > 1 && (
-            <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-line">
-              <span
-                className="block h-full rounded-full bg-accent transition-all"
-                style={{ width: `${(s.done / s.total) * 100}%` }}
-              />
-            </span>
-          )}
+          <Rolled task={node} />
         </button>
         {kids.length > 0 && (
           <button onClick={() => ctx.toggle(node.id)} aria-label={open ? '접기' : '펼치기'} className={icon}>

@@ -7,6 +7,11 @@
     <string name="password">비밀번호</string>
     <string name="login">로그인</string>
     <string name="login_hint">위젯이 할 일을 불러오려면 ToDomino 계정으로 한 번 로그인해야 합니다.</string>
+    <string name="join">가입하기</string>
+    <string name="to_join">계정이 없으면 가입</string>
+    <string name="to_login">이미 계정이 있으면 로그인</string>
+    <string name="join_hint">이메일과 6자 이상의 비밀번호로 가입하세요.</string>
+    <string name="joined">가입했습니다. ToDomino를 처음 열 때 같은 계정으로 한 번 더 로그인하세요.</string>
     <string name="add_widget">홈 화면에 위젯 추가</string>
     <string name="open_app">ToDomino 열기</string>
     <string name="notify">출석 알림 설정</string>

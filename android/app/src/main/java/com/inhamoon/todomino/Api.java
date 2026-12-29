@@ -36,6 +36,15 @@ final class Api {
         store.saveSession(new JSONObject(call("POST", "/auth/v1/token?grant_type=password", null, body)));
     }
 
+    /** 가입하고 바로 로그인한다. 메일 확인이 켜져 있어 아직 로그인되지 않았으면 false */
+    boolean signUp(String email, String password) throws IOException, JSONException {
+        JSONObject body = new JSONObject().put("email", email).put("password", password);
+        JSONObject session = new JSONObject(call("POST", "/auth/v1/signup", null, body));
+        if (!session.has("access_token")) return false;
+        store.saveSession(session);
+        return true;
+    }
+
     void signOut() {
         try {
             String push = store.pushSaved();

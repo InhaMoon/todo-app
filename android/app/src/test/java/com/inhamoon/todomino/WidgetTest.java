@@ -46,6 +46,8 @@ public class WidgetTest {
     private final List<String> log = new ArrayList<>();
     private JSONArray tasks;
     private int tokenStatus = 200;
+    private int joinStatus = 200;
+    private String joinBody = "{\"access_token\":\"A\",\"refresh_token\":\"R\",\"expires_in\":3600}";
     private boolean down;
     private int enrolled;
     private boolean attended = true;
@@ -87,7 +89,10 @@ public class WidgetTest {
             int status = down ? 503 : 200;
             String out = "[]";
             try {
-                if (path.startsWith("/auth/v1/token")) {
+                if (path.startsWith("/auth/v1/signup")) {
+                    status = joinStatus;
+                    out = joinBody;
+                } else if (path.startsWith("/auth/v1/token")) {
                     status = tokenStatus;
                     out = new JSONObject().put("access_token", "A" + log.size()).put("refresh_token", "R" + log.size()).put("expires_in", 3600).toString();
                 } else if (!down && x.getMethod().equals("PATCH")) {
@@ -398,5 +403,73 @@ public class WidgetTest {
         try (FileOutputStream out = new FileOutputStream("build/shots/login.png")) {
             b.compress(Bitmap.CompressFormat.PNG, 100, out);
         }
+    }
+
+    private static void shot(MainActivity a, String name) throws Exception {
+        View v = a.getWindow().getDecorView();
+        v.measure(MeasureSpec.makeMeasureSpec(v.getWidth(), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(v.getHeight(), MeasureSpec.EXACTLY));
+        v.layout(0, 0, v.getWidth(), v.getHeight());
+        Bitmap b = Bitmap.createBitmap(v.getWidth(), v.getHeight(), Bitmap.Config.ARGB_8888);
+        v.draw(new Canvas(b));
+        new File("build/shots").mkdirs();
+        try (FileOutputStream out = new FileOutputStream("build/shots/" + name + ".png")) {
+            b.compress(Bitmap.CompressFormat.PNG, 100, out);
+        }
+    }
+
+    private static String message(MainActivity a) {
+        return ((TextView) a.findViewById(R.id.message)).getText().toString();
+    }
+
+    private static void press(MainActivity a) throws Exception {
+        View button = a.findViewById(R.id.login);
+        button.performClick();
+        for (int i = 0; i < 100 && !button.isEnabled(); i++) {
+            Thread.sleep(50);
+            org.robolectric.shadows.ShadowLooper.idleMainLooper();
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "ko-w411dp-h891dp-xhdpi")
+    public void joinsFromFirstScreen() throws Exception {
+        MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+        TextView email = a.findViewById(R.id.email);
+        TextView password = a.findViewById(R.id.password);
+        TextView login = a.findViewById(R.id.login);
+        assertEquals("로그인", login.getText().toString());
+        assertEquals("계정이 없으면 가입", ((TextView) a.findViewById(R.id.join)).getText().toString());
+        shot(a, "login");
+        a.findViewById(R.id.join).performClick();
+        assertEquals("가입하기", login.getText().toString());
+        shot(a, "join");
+
+        email.setText("new@b.c");
+        password.setText("12345");
+        press(a);
+        assertEquals("비밀번호는 6자 이상이어야 합니다.", message(a));
+        assertTrue("짧은 비밀번호는 보내지 않음", log.isEmpty());
+
+        password.setText("123456");
+        String ok = joinBody;
+        joinStatus = 422;
+        joinBody = "{\"code\":422,\"error_code\":\"user_already_exists\",\"msg\":\"User already registered\"}";
+        press(a);
+        assertEquals("이미 가입된 이메일입니다. 로그인하세요.", message(a));
+        assertFalse(store.signedIn());
+
+        joinStatus = 200;
+        joinBody = "{\"id\":\"x\",\"email\":\"new@b.c\"}";
+        press(a);
+        assertTrue(message(a).contains("메일의 링크"));
+        assertFalse(store.signedIn());
+
+        joinBody = ok;
+        press(a);
+        assertTrue(store.signedIn());
+        assertTrue(message(a).startsWith("가입했습니다."));
+        assertEquals(View.VISIBLE, a.findViewById(R.id.setup_box).getVisibility());
+        assertTrue(log.stream().anyMatch(l -> l.startsWith("POST /auth/v1/signup") && l.contains("new@b.c")));
+        shot(a, "joined");
     }
 }

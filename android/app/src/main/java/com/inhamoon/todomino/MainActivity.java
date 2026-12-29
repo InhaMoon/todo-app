@@ -25,17 +25,22 @@ import org.json.JSONException;
 public class MainActivity extends Activity {
     private static final String SETUP = "com.inhamoon.todomino.SETUP";
     private static final String LAUNCHED = "launched";
+    private static final String JOINING = "joining";
+    private static final int PASSWORD_MIN = 6;
     private static final int ASK = 1;
     private static final Uri SITE = Uri.parse(BuildConfig.SITE);
 
     private CustomTabsServiceConnection connection;
     /** 웹을 이미 띄웠는지. 돌아왔을 때 이 화면을 닫기 위해 기억한다 */
     private boolean launched;
+    /** 로그인 대신 가입하는 중인지 */
+    private boolean joining;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         launched = state != null && state.getBoolean(LAUNCHED);
+        joining = state != null && state.getBoolean(JOINING);
         if (launched) return;
         boolean setup = SETUP.equals(getIntent().getAction());
         Remind.prepare(this);
@@ -67,7 +72,11 @@ public class MainActivity extends Activity {
             v.setPadding(b.left, b.top, b.right, b.bottom);
             return WindowInsets.CONSUMED;
         });
-        findViewById(R.id.login).setOnClickListener(v -> signIn());
+        findViewById(R.id.login).setOnClickListener(v -> submit());
+        findViewById(R.id.join).setOnClickListener(v -> {
+            joining = !joining;
+            showState(null);
+        });
         findViewById(R.id.add).setOnClickListener(v -> addWidget());
         findViewById(R.id.open).setOnClickListener(v -> openSite());
         findViewById(R.id.notify).setOnClickListener(v -> startActivity(
@@ -81,10 +90,12 @@ public class MainActivity extends Activity {
         findViewById(R.id.login_box).setVisibility(in ? View.GONE : View.VISIBLE);
         findViewById(R.id.setup_box).setVisibility(in ? View.VISIBLE : View.GONE);
         TextView text = findViewById(R.id.message);
-        text.setText(message != null ? message : in ? "로그인됨" : getString(R.string.login_hint));
+        text.setText(message != null ? message : in ? "로그인됨" : getString(joining ? R.string.join_hint : R.string.login_hint));
+        ((TextView) findViewById(R.id.login)).setText(joining ? R.string.join : R.string.login);
+        ((TextView) findViewById(R.id.join)).setText(joining ? R.string.to_login : R.string.to_join);
     }
 
-    private void signIn() {
+    private void submit() {
         String email = ((EditText) findViewById(R.id.email)).getText().toString().trim();
         EditText password = findViewById(R.id.password);
         String secret = password.getText().toString();
@@ -92,28 +103,47 @@ public class MainActivity extends Activity {
             showState("이메일과 비밀번호를 입력하세요.");
             return;
         }
+        boolean join = joining;
+        if (join && secret.length() < PASSWORD_MIN) {
+            showState("비밀번호는 6자 이상이어야 합니다.");
+            return;
+        }
         View button = findViewById(R.id.login);
+        View other = findViewById(R.id.join);
         button.setEnabled(false);
+        other.setEnabled(false);
         new Thread(() -> {
             String error = null;
             try {
-                new Api(new Store(this)).signIn(email, secret);
+                Api api = new Api(new Store(this));
+                if (!join) api.signIn(email, secret);
+                else if (!api.signUp(email, secret)) error = "가입했습니다. 메일의 링크를 누른 뒤 로그인하세요.";
             } catch (Api.HttpError e) {
-                error = e.status == 400 ? "이메일 또는 비밀번호가 맞지 않습니다." : "로그인하지 못했습니다. (" + e.status + ")";
+                error = join ? joinError(e) : e.status == 400 ? "이메일 또는 비밀번호가 맞지 않습니다." : "로그인하지 못했습니다. (" + e.status + ")";
             } catch (IOException | JSONException e) {
                 error = "서버에 연결하지 못했습니다. 인터넷 연결을 확인하세요.";
             }
             String result = error;
             runOnUiThread(() -> {
                 button.setEnabled(true);
+                other.setEnabled(true);
                 if (result == null) {
                     password.setText("");
                     TodayWidget.refresh(this);
                     askNotify();
+                    joining = false;
                 }
-                showState(result);
+                showState(result == null && join ? getString(R.string.joined) : result);
             });
         }).start();
+    }
+
+    private static String joinError(Api.HttpError e) {
+        String body = String.valueOf(e.getMessage());
+        if (body.contains("already")) return "이미 가입된 이메일입니다. 로그인하세요.";
+        if (body.contains("weak_password")) return "더 어려운 비밀번호를 쓰세요.";
+        if (body.contains("email_address_invalid") || body.contains("validate email")) return "이메일 주소를 확인하세요.";
+        return "가입하지 못했습니다. (" + e.status + ")";
     }
 
     private void signOut() {
@@ -180,6 +210,7 @@ public class MainActivity extends Activity {
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         out.putBoolean(LAUNCHED, launched);
+        out.putBoolean(JOINING, joining);
     }
 
     @Override

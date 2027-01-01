@@ -251,9 +251,11 @@ public class WidgetTest {
         };
         assertEquals(0, (int) run.apply("."));
         assertEquals(3, (int) run.apply("xxx."));
-        assertEquals("보호권이 없으면 끊긴다", 1, (int) run.apply("xxxxxx.x"));
-        assertEquals("7일이면 하루를 막는다", 8, (int) run.apply("xxxxxxx.x"));
-        assertEquals(1, (int) run.apply("xxxxxxx..x"));
+        assertEquals("처음 2개로 이틀까지 막는다", 5, (int) run.apply("xxxxx.."));
+        assertEquals(6, (int) run.apply("xxxxx..x"));
+        assertEquals("다 쓰면 끊긴다", 1, (int) run.apply("xxxxx...x"));
+        assertEquals("7일이면 하나가 다시 찬다", 9, (int) run.apply("xxxxx..xx.xx"));
+        assertEquals(1, (int) run.apply("xxxxx..xx..x"));
         assertEquals("최대 2개", 1, (int) run.apply("xxxxxxxxxxxxxxxxxxxxx...x"));
         assertEquals(22, (int) run.apply("xxxxxxxxxxxxxxxxxxxxx..x"));
     }

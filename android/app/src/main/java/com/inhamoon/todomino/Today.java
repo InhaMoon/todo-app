@@ -46,10 +46,10 @@ final class Today {
         return date(now, startHour, zone).plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() + startHour * 3600_000L;
     }
 
-    /** 연속 일수. 오늘 미출석이면 어제까지의 값. 빠진 날은 보호권(7일마다 1개, 최대 2개)이 있으면 하나를 써서 넘긴다 */
+    /** 연속 일수. 오늘 미출석이면 어제까지의 값. 빠진 날은 보호권(처음에 2개, 7일마다 1개, 최대 2개)이 있으면 하나를 써서 넘긴다 */
     static int streak(Set<String> dates, LocalDate today) {
         int streak = 0;
-        int shields = 0;
+        int shields = 2;
         String first = dates.stream().min(Comparator.naturalOrder()).orElse(today.toString());
         for (LocalDate d = LocalDate.parse(first); !d.isAfter(today); d = d.plusDays(1)) {
             if (dates.contains(d.toString())) {

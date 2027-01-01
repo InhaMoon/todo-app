@@ -75,7 +75,7 @@ export default function AttendCard({
             보호권 {shields}/{SHIELD_MAX}
           </b>
           <br />
-          출석 못 한 날 하나를 자동으로 막아 줍니다. {SHIELD_EVERY}일 이어질 때마다 1개.
+          출석 못 한 날 하나를 자동으로 막아 줍니다. 처음에 {SHIELD_MAX}개, {SHIELD_EVERY}일 이어질 때마다 1개 충전.
         </p>
       </div>
     </div>

@@ -49,14 +49,14 @@ export const SHIELD_MAX = 2
 
 /**
  * 출석 날짜로 연속 일수와 보호권을 계산한다. 오늘 미출석이면 어제까지의 값이다.
- * 출석하지 못한 날에 보호권이 있으면 하나를 써서 연속을 지킨다 (그날은 일수에 넣지 않는다).
+ * 보호권은 처음에 SHIELD_MAX개를 갖고 시작한다. 출석하지 못한 날에 보호권이 있으면 하나를 써서 연속을 지킨다 (그날은 일수에 넣지 않는다).
  */
 export function computeStreak(dates: string[], today: string) {
   const set = new Set(dates)
   const covered = new Set<string>()
   let streak = 0
   let longest = 0
-  let shields = 0
+  let shields = SHIELD_MAX
   const first = dates.reduce((a, d) => (d < a ? d : a), today)
   for (let d = first; d <= today; d = addDays(d, 1)) {
     if (set.has(d)) {

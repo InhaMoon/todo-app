@@ -14,6 +14,8 @@ export default function StreakCard({ streak: s, checkinDates, today, onOpen }: P
   const week = Array.from({ length: 7 }, (_, i) => addDays(weekStart(today), i))
   /** 오늘 출석했으면 카드 전체가 주황색이 된다 */
   const lit = s.checkedToday
+  /** 좁은 화면에서는 일수의 자릿수만큼 자리가 남을 때만 이번 주를 보인다 */
+  const weekFrom = s.streak < 10 ? 'max-[389px]:hidden' : s.streak < 100 ? 'max-[409px]:hidden' : 'max-[429px]:hidden'
 
   return (
     <button
@@ -30,15 +32,19 @@ export default function StreakCard({ streak: s, checkinDates, today, onOpen }: P
           core={lit ? 'var(--color-blaze)' : '#ffc83d'}
         />
         <span className="text-2xl font-extrabold leading-none md:text-3xl">{s.streak}</span>
-        <span className="text-xs font-bold md:text-sm">일</span>
-      </span>
-      {s.shields > 0 && (
-        <span className={`flex items-center text-xs font-bold ${lit ? '' : 'text-accent'}`}>
-          <IconShield className="h-4 w-4" />
-          {s.shields}
+        <span className="flex flex-col items-center gap-0.5 md:flex-row md:gap-3">
+          {s.shields > 0 && (
+            <span
+              className={`flex items-center text-[11px] font-bold leading-none md:order-1 md:text-xs ${lit ? '' : 'text-accent'}`}
+            >
+              <IconShield className="h-3.5 w-3.5 md:h-4 md:w-4" />
+              {s.shields}
+            </span>
+          )}
+          <span className="text-xs font-bold leading-none md:text-sm">일</span>
         </span>
-      )}
-      <span className="flex gap-0.5 max-[389px]:hidden md:gap-1.5" title="이번 주 출석">
+      </span>
+      <span className={`flex gap-0.5 md:gap-1.5 ${weekFrom}`} title="이번 주 출석">
         {week.map((d) => (
           <span key={d} className="flex w-3 flex-col items-center gap-0.5">
             <span

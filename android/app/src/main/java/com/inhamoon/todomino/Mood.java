@@ -87,6 +87,11 @@ final class Mood {
         return h < TURNS[0] ? 3 : h < TURNS[1] ? 0 : h < TURNS[2] ? 1 : h < TURNS[3] ? 2 : 3;
     }
 
+    /** 지난 할 일이 없고, Top 3를 골랐고, 하나를 끝냈는지. db/011 의 attend 와 같은 기준 */
+    static boolean earned(List<Today.Task> tasks, int overdue) {
+        return overdue == 0 && tasks.stream().anyMatch(t -> t.done) && new Today.Picks(tasks).decided;
+    }
+
     static Mood of(Store store, LocalTime now) {
         LocalDate today = store.today();
         Set<String> dates = store.checkins();
@@ -95,7 +100,7 @@ final class Mood {
         int overdue = store.overdue();
         boolean decided = new Today.Picks(tasks).decided;
         // 서버 응답을 기다리지 않고 같은 기준으로 바로 인정한다
-        boolean attended = dates.contains(today.toString()) || done > 0 && overdue == 0 && decided;
+        boolean attended = dates.contains(today.toString()) || earned(tasks, overdue);
         if (attended) dates.add(today.toString());
         int streak = Today.streak(dates, today);
         int slot = slot(now);

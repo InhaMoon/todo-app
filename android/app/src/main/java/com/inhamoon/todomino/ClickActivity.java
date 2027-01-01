@@ -18,7 +18,10 @@ public class ClickActivity extends Activity {
             Intent app = getPackageManager().getLaunchIntentForPackage(getPackageName());
             startActivity(app.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         } else if (new Store(this).signedIn()) {
-            new Store(this).setDone(id, getIntent().getBooleanExtra(DONE, true));
+            Store store = new Store(this);
+            boolean done = getIntent().getBooleanExtra(DONE, true);
+            store.setDone(id, done);
+            if (done && Mood.earned(store.tasks(), store.overdue())) store.addAttend(store.today());
             TodayWidget.refresh(this);
         }
         finish();

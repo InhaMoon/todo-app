@@ -3,12 +3,24 @@ import type { Rule, Task } from './types'
 
 type DbError = { message: string; code?: string } | null
 
-/** 서버에 닿지 못함 (응답 상태가 0). 연결되면 다시 시도해도 되는 오류 */
-export class OfflineError extends Error {}
+/** 잠시 뒤 다시 보내면 되는 오류 */
+export class RetryError extends Error {
+  /** 서버에 아예 닿지 못함 */
+  unreachable: boolean
+  constructor(message: string, unreachable: boolean) {
+    super(message)
+    this.unreachable = unreachable
+  }
+}
+
+/** 연결 실패(0), 만료된 로그인을 새로 받는 중, 요청이 몰림, 서버가 잠시 멈춤 */
+const passing = (status: number, code = '') =>
+  status === 0 || status === 408 || status === 429 || status >= 502 || (status === 401 && code.startsWith('PGRST30'))
 
 export function check(r: { error: DbError; status?: number }) {
   if (!r.error) return
-  throw r.status === 0 ? new OfflineError(r.error.message) : new Error(r.error.message)
+  if (r.status !== undefined && passing(r.status, r.error.code)) throw new RetryError(r.error.message, r.status === 0)
+  throw new Error(r.error.message)
 }
 
 const PAGE = 1000
@@ -48,68 +60,79 @@ export type TaskPatch = Partial<
   >
 >
 
-/** 응답을 못 받아 다시 보낸 추가는 이미 저장돼 있을 수 있다 */
-const DUPLICATE = '23505'
-
-export async function apiInsertTask(row: Record<string, unknown>) {
-  const r = await supabase.from('tasks').insert(row)
-  if (r.error?.code !== DUPLICATE) check(r)
+export interface EventRow {
+  id: string
+  task_id: string
+  type: string
+  event_date: string
+  reason: string | null
+  from_date: string | null
+  to_date: string | null
+  from_sort: number | null
 }
 
-export async function apiUpdateTask(id: string, patch: TaskPatch) {
-  check(await supabase.from('tasks').update(patch).eq('id', id))
+/** 서버에 보낼 일 하나. 여러 번 보내도 결과가 같다 */
+export type Step =
+  | { do: 'insert'; row: Partial<Task> & { id: string; title: string } }
+  | { do: 'update'; id: string; patch: TaskPatch }
+  | { do: 'delete'; id: string }
+  | { do: 'event'; row: EventRow }
+  | { do: 'unevent'; id: string }
+  | { do: 'checkin'; date: string }
+  | { do: 'repeat'; id: string; title: string; rule: Rule; task: string | null }
+  | { do: 'stop'; id: string; keep: string | null }
+  | { do: 'hour'; userId: string; hour: number }
+
+/** 응답을 못 받아 다시 보낸 추가는 이미 저장돼 있을 수 있다 */
+const DUPLICATE = '23505'
+/** 이어질 할 일이 서버에 없음 (다른 기기에서 지웠거나 저장이 거절됨) */
+const MISSING = '23503'
+
+export async function runStep(s: Step) {
+  switch (s.do) {
+    case 'insert': {
+      let r = await supabase.from('tasks').insert(s.row)
+      // 상위나 앞 계획이 없어졌어도 적은 내용은 남긴다
+      if (r.error?.code === MISSING)
+        r = await supabase.from('tasks').insert({ ...s.row, parent_id: null, after_id: null })
+      if (r.error?.code !== DUPLICATE) check(r)
+      return
+    }
+    case 'update':
+      return check(await supabase.from('tasks').update(s.patch).eq('id', s.id))
+    case 'delete':
+      return apiDeleteTask(s.id)
+    case 'event': {
+      const r = await supabase.from('task_events').insert(s.row)
+      if (r.error?.code !== DUPLICATE && r.error?.code !== MISSING) check(r)
+      return
+    }
+    case 'unevent':
+      return check(await supabase.from('task_events').delete().eq('id', s.id))
+    case 'checkin': {
+      const r = await supabase.from('checkins').insert({ date: s.date, kind: 'done' })
+      if (r.error?.code !== DUPLICATE) check(r)
+      return
+    }
+    case 'repeat':
+      return check(
+        await supabase.rpc('save_repeat', {
+          p_id: s.id,
+          p_title: s.title,
+          p_days: s.rule.days,
+          p_month_day: s.rule.month_day,
+          p_task: s.task,
+        }),
+      )
+    case 'stop':
+      return check(await supabase.rpc('stop_repeat', { p_id: s.id, p_keep: s.keep }))
+    case 'hour':
+      return check(await supabase.from('user_settings').update({ day_start_hour: s.hour }).eq('user_id', s.userId))
+  }
 }
 
 export async function apiDeleteTask(id: string) {
   check(await supabase.from('tasks').delete().eq('id', id))
-}
-
-export async function apiLogEvent(
-  taskId: string,
-  type: string,
-  date: string,
-  reason?: string,
-  from?: string | null,
-  to?: string | null,
-  fromSort?: number | null,
-  id: string = crypto.randomUUID(),
-) {
-  const r = await supabase.from('task_events').insert({
-    id,
-    task_id: taskId,
-    type,
-    event_date: date,
-    reason: reason ?? null,
-    from_date: from ?? null,
-    to_date: to ?? null,
-    from_sort: fromSort ?? null,
-  })
-  if (r.error?.code !== DUPLICATE) check(r)
-}
-
-export async function apiCheckIn(date: string) {
-  const r = await supabase.from('checkins').insert({ date, kind: 'done' })
-  if (r.error?.code !== DUPLICATE) check(r)
-}
-
-export async function apiSaveRepeat(id: string, title: string, rule: Rule, taskId: string | null) {
-  check(
-    await supabase.rpc('save_repeat', {
-      p_id: id,
-      p_title: title,
-      p_days: rule.days,
-      p_month_day: rule.month_day,
-      p_task: taskId,
-    }),
-  )
-}
-
-export async function apiStopRepeat(id: string, keepId: string | null) {
-  check(await supabase.rpc('stop_repeat', { p_id: id, p_keep: keepId }))
-}
-
-export async function apiDeleteEvent(id: string) {
-  check(await supabase.from('task_events').delete().eq('id', id))
 }
 
 /** 처음 온 사람이면 true. 여러 기기에서 동시에 열어도 한 곳에서만 true 가 된다 */
@@ -139,8 +162,4 @@ export async function apiWeekSeen(userId: string, sunday: string): Promise<boole
 /** 서버가 이 기기와 같은 "오늘"을 쓰도록 시간대를 맞춘다 */
 export async function apiSaveZone(userId: string, tz: string) {
   check(await supabase.from('user_settings').update({ tz }).eq('user_id', userId))
-}
-
-export async function apiSaveDayStart(userId: string, hour: number) {
-  check(await supabase.from('user_settings').update({ day_start_hour: hour }).eq('user_id', userId))
 }

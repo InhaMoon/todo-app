@@ -3,7 +3,9 @@ import { useDialog } from '../hooks/useDialog'
 import { APK_URL, APK_VERSION } from '../lib/apk'
 import { sendReset } from '../lib/password'
 import { setSound, soundOn } from '../lib/sound'
-import { supabase } from '../lib/supabase'
+import { signOut } from '../lib/supabase'
+import { clearCache } from '../lib/cache'
+import { clearOutbox, flushOutbox } from '../lib/outbox'
 import { THEMES, applyTheme, loadTheme } from '../lib/theme'
 import { IconChevronRight } from './Icons'
 
@@ -20,6 +22,23 @@ export default function Settings({ email, dayStartHour, onDayStart, onGuide, onC
   const [sound, setSoundState] = useState(soundOn)
   const [theme, setTheme] = useState(loadTheme)
   const [mail, setMail] = useState<'idle' | 'busy' | 'sent' | { error: string }>('idle')
+  /** 로그아웃하면 잃는 변경 수 */
+  const [unsent, setUnsent] = useState(0)
+  const [leaving, setLeaving] = useState(false)
+
+  async function leave() {
+    setLeaving(true)
+    const left = unsent ? 0 : await flushOutbox(3000)
+    if (left) {
+      setUnsent(left)
+      setLeaving(false)
+      return
+    }
+    clearOutbox()
+    clearCache()
+    await signOut()
+  }
+
   return (
     <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/40 p-4" onClick={onClose}>
       <div
@@ -123,8 +142,13 @@ export default function Settings({ email, dayStartHour, onDayStart, onGuide, onC
           )}
           {typeof mail === 'object' && <p className="text-xs text-warn">{mail.error}</p>}
         </div>
-        <button onClick={() => void supabase.auth.signOut()} className="text-danger">
-          로그아웃
+        {unsent > 0 && (
+          <p role="alert" className="text-xs text-warn">
+            아직 저장하지 못한 변경이 {unsent}개 있습니다. 지금 로그아웃하면 사라집니다.
+          </p>
+        )}
+        <button disabled={leaving} onClick={() => void leave()} className="text-danger disabled:opacity-60">
+          {leaving ? '저장 확인 중' : unsent > 0 ? '그래도 로그아웃' : '로그아웃'}
         </button>
       </div>
     </div>

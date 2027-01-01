@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { recovery, savedUser, supabase } from './lib/supabase'
 import { clearCache } from './lib/cache'
+import { clearDrafts } from './lib/drafts'
 import AuthForm from './components/AuthForm'
 import Main from './components/Main'
 import NewPassword from './components/NewPassword'
@@ -28,6 +29,7 @@ function App() {
     const { data } = supabase.auth.onAuthStateChange((e, s) => {
       if (e === 'SIGNED_OUT') {
         clearCache()
+        clearDrafts()
         setUser(null)
         return
       }

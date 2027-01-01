@@ -12,6 +12,9 @@ const MESSAGES: Record<string, string> = {
 
 const TITLE = { signin: '로그인', signup: '회원가입', reset: '비밀번호 재설정' }
 
+const input =
+  'w-full rounded border border-line bg-paper px-3 py-2 outline-none focus:border-accent focus:ring-2 focus:ring-accent/40'
+
 /** 줄지어 넘어졌다가 다시 서는 도미노와 앱 소개 한 줄 */
 function Intro() {
   return (
@@ -70,9 +73,11 @@ export default function AuthForm() {
           type="email"
           required
           placeholder="이메일"
+          aria-label="이메일"
+          autoComplete="username"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          className="w-full rounded bg-paper px-3 py-2 outline-none"
+          className={input}
         />
         {mode !== 'reset' && (
           <input
@@ -80,12 +85,14 @@ export default function AuthForm() {
             required
             minLength={6}
             placeholder="비밀번호 (6자 이상)"
+            aria-label="비밀번호"
+            autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="w-full rounded bg-paper px-3 py-2 outline-none"
+            className={input}
           />
         )}
-        {msg && <p className="text-sm text-warn">{msg}</p>}
+        {msg && <p role="status" className="text-sm text-warn">{msg}</p>}
         <button
           disabled={busy}
           className="w-full rounded bg-accent text-on-accent py-2 font-semibold hover:bg-accent-hover disabled:opacity-50"
@@ -95,7 +102,10 @@ export default function AuthForm() {
         {mode !== 'reset' && (
           <button
             type="button"
-            onClick={() => setMode(mode === 'signin' ? 'signup' : 'signin')}
+            onClick={() => {
+              setMsg('')
+              setMode(mode === 'signin' ? 'signup' : 'signin')
+            }}
             className="w-full text-sm text-sub hover:text-ink"
           >
             {mode === 'signin' ? '계정이 없으면 가입' : '이미 계정이 있으면 로그인'}

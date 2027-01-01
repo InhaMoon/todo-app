@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentPropsWithoutRef } from 'react'
 import { celebrate, celebrateTask, justTouched } from '../lib/celebrate'
-import { addDays, computeStreak, weekStart, weekdayKo } from '../lib/dates'
+import { say } from '../lib/announce'
+import { addDays, computeStreak, daysBetween, monthDay, relativeShort, weekStart, weekdayKo } from '../lib/dates'
 import { useAppData, type Actions, type NewNode } from '../hooks/useAppData'
 import { useDialog } from '../hooks/useDialog'
 import { useTabDrag } from '../hooks/useTabDrag'
@@ -18,6 +19,7 @@ import BacklogView from './BacklogView'
 import Celebration from './Celebration'
 import CleanupModal from './CleanupModal'
 import Guide from './Guide'
+import Live from './Live'
 import Logo from './Logo'
 import Settings from './Settings'
 import AttendCard from './AttendCard'
@@ -141,6 +143,7 @@ export default function Main({ userId, email }: { userId: string; email: string 
         list.slice(1).map((t) => t.id),
       )
       for (const t of list) {
+        say(t.title, kind === 'drop' ? '포기함' : '삭제함')
         if (kind === 'drop') dropTask(t, reason)
         else deleteTask(t)
         clearTimeout(timers.current.get(t.id))
@@ -196,6 +199,9 @@ export default function Main({ userId, email }: { userId: string; email: string 
     const moveTask: Actions['moveTask'] = (t, to, reason, sort, eventId = crypto.randomUUID()) => {
       if (tooEarly(t, to)) return
       remember(t, to, eventId)
+      const near = to && t.scale === 'day' && Math.abs(daysBetween(today, to)) <= 1
+      const where = t.scale !== 'day' ? '' : !to ? '대기로 ' : `${near ? relativeShort(to, today) : monthDay(to)}로 `
+      say(t.title, `${where}옮김`)
       d.actions.moveTask(t, to, reason, sort, eventId)
       moved.current.set(t.id, to)
       join(t.id, t.parent_id, to)
@@ -233,7 +239,12 @@ export default function Main({ userId, email }: { userId: string; email: string 
       // 별은 같은 날의 하위까지 함께 붙이고 뗀다
       setStar: (t: Task, on: boolean, date = t.scheduled_date) =>
         d.actions.setStar(t, on, date, kidsOnDay(latest.current.tree, t.id, date)),
+      addTask: (title: string, date: string | null) => {
+        say(title, '추가함')
+        d.actions.addTask(title, date)
+      },
       addNode: (p: NewNode) => {
+        say(p.title, '추가함')
         const up = p.parent_id ? latest.current.tree.byId.get(p.parent_id) : undefined
         d.actions.addNode(up && isStar(up) && p.key === up.scheduled_date ? { ...p, star_on: p.key } : p)
       },
@@ -242,6 +253,7 @@ export default function Main({ userId, email }: { userId: string; email: string 
         if (rest.length) setAsk({ kind: 'done', task: t, rest })
         else {
           if (t.status !== 'done') cheer([t])
+          say(t.title, t.status === 'done' ? '완료 취소함' : '완료함')
           d.actions.toggleDone(t)
         }
       },
@@ -258,17 +270,19 @@ export default function Main({ userId, email }: { userId: string; email: string 
     }
   }, [d.actions, today, removeAll, cheer, forgetMove])
 
-  const drops = useMemo(
-    () => ({
+  const drops = useMemo(() => {
+    const undoAll = (ids: string[]) => {
+      for (const k of ids) {
+        const t = recent.get(k)
+        clearTimeout(timers.current.get(k))
+        if (t) (d.tasks.find((x) => x.id === k)?.deleted_at ? undoDelete : undoDrop)(t)
+        forget(k)
+      }
+    }
+    return {
       items: recent,
-      undo: (id: string) => {
-        for (const k of [id, ...(together.current.get(id) ?? [])]) {
-          const t = recent.get(k)
-          clearTimeout(timers.current.get(k))
-          if (t) (d.tasks.find((x) => x.id === k)?.deleted_at ? undoDelete : undoDrop)(t)
-          forget(k)
-        }
-      },
+      undo: (id: string) => undoAll([id, ...(together.current.get(id) ?? [])]),
+      undoAll,
       moves,
       undoMove: (id: string) => {
         const m = moves.get(id)
@@ -297,9 +311,8 @@ export default function Main({ userId, email }: { userId: string; email: string 
           if (before === id || t.after_id === id) patchTask(t.id, { after_id: alive(before) })
         }
       },
-    }),
-    [recent, moves, d.tasks, undoDrop, undoDelete, undoMove, patchTask, forget, forgetMove],
-  )
+    }
+  }, [recent, moves, d.tasks, undoDrop, undoDelete, undoMove, patchTask, forget, forgetMove])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -325,6 +338,7 @@ export default function Main({ userId, email }: { userId: string; email: string 
     if (ask.kind !== 'done') removeAll(ask.kind, [ask.task, ...rest], ask.reason)
     else {
       cheer([...rest, ask.task])
+      for (const t of [ask.task, ...rest]) say(t.title, '완료함')
       for (const t of [...rest, ask.task]) d.actions.toggleDone(t)
     }
     setAsk(null)
@@ -358,6 +372,9 @@ export default function Main({ userId, email }: { userId: string; email: string 
   /** 지난 할 일을 모두 정리한 날짜. 정리한 뒤에는 그날 다시 막지 않는다 */
   const [cleaned, setCleaned] = useState<string | null>(null)
   if (d.fresh && overdue.length === 0 && cleaned !== d.today) setCleaned(d.today)
+  /** 마지막 것까지 정리한 뒤에도 되돌릴 수 있는 동안은 정리 창을 열어 둔다 */
+  const [holding, setHolding] = useState(false)
+  const tidying = d.fresh && (holding || (overdue.length > 0 && cleaned !== d.today))
 
   /** 일요일에 처음 열면 지난주 요약을 한 번 보여 준다. 지난 할 일 정리가 먼저다 */
   const [weekCard, setWeekCard] = useState<string | null>(null)
@@ -473,6 +490,7 @@ export default function Main({ userId, email }: { userId: string; email: string 
             <button
               key={k}
               onClick={() => openTab(k)}
+              aria-current={tab === k ? 'page' : undefined}
               {...target(k)}
               className={`flex-1 py-2 text-sm font-medium transition-colors md:flex-none md:px-6 ${
                 over === k ? 'bg-accent/15' : ''
@@ -572,7 +590,7 @@ export default function Main({ userId, email }: { userId: string; email: string 
         )}
 
         {d.error && (
-          <div className="flex items-center justify-between bg-warn/10 px-4 py-2 text-sm text-warn">
+          <div role="alert" className="flex items-center justify-between bg-warn/10 px-4 py-2 text-sm text-warn">
             <span>{d.error}</span>
             <button onClick={d.clearError}>닫기</button>
           </div>
@@ -652,7 +670,7 @@ export default function Main({ userId, email }: { userId: string; email: string 
           </div>
         )}
 
-        {d.fresh && overdue.length > 0 && cleaned !== d.today && (
+        {tidying && (
           <CleanupModal
             key={d.today}
             items={overdue}
@@ -661,9 +679,12 @@ export default function Main({ userId, email }: { userId: string; email: string 
             today={d.today}
             streak={streak.streak}
             actions={actions}
+            onSkip={(list) => list.forEach((t) => removeAll('drop', [t]))}
+            onHold={setHolding}
+            onUndo={() => setCleaned(null)}
           />
         )}
-        {weekCard && (
+        {weekCard && !tidying && (
           <WeekCard
             recs={tasks}
             checkinDates={d.checkinDates}
@@ -673,6 +694,7 @@ export default function Main({ userId, email }: { userId: string; email: string 
           />
         )}
         <Celebration />
+        <Live />
       </div>
     </RecentDropsContext>
   )

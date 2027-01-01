@@ -162,11 +162,19 @@ public class MainActivity extends Activity {
         return "가입하지 못했습니다. (" + e.status + ")";
     }
 
+    /** 못 보낸 변경을 보내고 나가므로 느린 연결에서는 시간이 걸린다 */
     private void signOut() {
+        View button = findViewById(R.id.logout);
+        button.setEnabled(false);
+        showState("로그아웃하는 중…");
         new Thread(() -> {
             new Api(new Store(this)).signOut();
             TodayWidget.renderAll(this);
-            runOnUiThread(() -> showState(null));
+            runOnUiThread(() -> {
+                button.setEnabled(true);
+                // 기다리는 사이 웹을 열었으면 이 화면의 내용이 바뀌어 있다
+                if (findViewById(R.id.root) != null) showState(null);
+            });
         }).start();
     }
 

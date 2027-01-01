@@ -84,6 +84,17 @@ export function linkChanges(tasks: Task[], m: Move): Map<string, string | null> 
     if (!okPrev || !okNext) detach()
   }
 
+  // 앞뒤가 서로 물리면 순서를 정할 수 없으므로 그 연결은 끊는다
+  const loops = (id: string) => {
+    const seen = new Set<string>()
+    for (let p = cur.get(id); p && !seen.has(p); p = cur.get(p)) {
+      if (p === id) return true
+      seen.add(p)
+    }
+    return false
+  }
+  for (const id of [m.id, ...followers.map((f) => f.id)]) if (loops(id)) cur.set(id, null)
+
   const out = new Map<string, string | null>()
   for (const [id, after] of cur) if (after !== orig.get(id)) out.set(id, after)
   return out

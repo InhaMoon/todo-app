@@ -53,7 +53,7 @@ export function StarBox({
       <div className={`flex items-center gap-1.5 px-1 ${picked ? 'mb-2' : ''}`}>
         <IconStar className="h-4 w-4 shrink-0 text-accent" />
         <h3 className="shrink-0 text-sm font-bold">Top 3</h3>
-        <span className="min-w-0 flex-1 truncate text-xs text-sub">
+        <span className="min-w-0 flex-1 truncate text-xs text-ink/70">
           {last && !all
             ? '별을 눌러야 출석입니다'
             : picked === 0

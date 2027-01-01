@@ -51,6 +51,11 @@ public class WidgetTest {
     private boolean down;
     private int enrolled;
     private boolean attended = true;
+    private int checkinStatus = 201;
+    /** 0보다 크면 오늘부터 거꾸로 이만큼 이어진 출석을 돌려준다 */
+    private int many;
+    private volatile java.util.concurrent.CountDownLatch hold;
+    private final java.util.concurrent.CountDownLatch held = new java.util.concurrent.CountDownLatch(1);
     private int late;
     private LocalDate today;
 
@@ -87,6 +92,14 @@ public class WidgetTest {
             String path = x.getPath();
             log.add(x.getMethod() + " " + path + " " + body);
             int status = down ? 503 : 200;
+            if (hold != null && path.contains("user_settings")) {
+                held.countDown();
+                try {
+                    hold.await();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
             String out = "[]";
             try {
                 if (path.startsWith("/auth/v1/signup")) {
@@ -102,7 +115,15 @@ public class WidgetTest {
                     }
                     out = "";
                 } else if (path.contains("user_settings")) out = "[{\"day_start_hour\":2}]";
-                else if (path.contains("checkins")) {
+                else if (path.contains("checkins") && x.getMethod().equals("POST")) {
+                    if (!down) status = checkinStatus;
+                    out = "";
+                } else if (path.contains("checkins") && many > 0) {
+                    JSONArray a = new JSONArray();
+                    int from = path.contains("offset=") ? Integer.parseInt(path.replaceAll(".*offset=", "")) : 0;
+                    for (int i = from; i < Math.min(many, from + 1000); i++) a.put(new JSONObject().put("date", today.minusDays(i).toString()));
+                    out = a.toString();
+                } else if (path.contains("checkins")) {
                     JSONArray a = new JSONArray();
                     for (int i = attended ? 0 : 1; i < 3; i++) a.put(new JSONObject().put("date", today.minusDays(i).toString()));
                     out = a.toString();
@@ -239,6 +260,107 @@ public class WidgetTest {
 
     private Mood mood(int hour) {
         return Mood.of(store, LocalTime.of(hour, 0));
+    }
+
+    private void tap(String id, boolean done) {
+        Robolectric.buildActivity(ClickActivity.class, new Intent().putExtra(ClickActivity.TASK, id).putExtra(ClickActivity.DONE, done)).create();
+    }
+
+    private long posts() {
+        return log.stream().filter(l -> l.startsWith("POST /rest/v1/checkins") && l.contains("\"date\":\"" + today + "\"") && l.contains("\"kind\":\"done\"")).count();
+    }
+
+    @Test
+    public void keepsAttendanceOfTheTappedDay() throws Exception {
+        attended = false;
+        tasks.getJSONObject(0).put("status", "todo");
+        for (int i : new int[] {0, 1}) tasks.getJSONObject(i).put("star_on", today.toString());
+        signInAndSync();
+        tap("e", true);
+        assertEquals("Top 3를 고르기 전에는 적지 않는다", 0, store.attends().size());
+        tap("e", false);
+        tasks.getJSONObject(4).put("star_on", today.toString());
+        SyncJob.sync(context);
+
+        down = true;
+        tap("d", true);
+        assertEquals(java.util.Set.of(today.toString()), store.attends());
+        assertThrows(Api.HttpError.class, () -> SyncJob.sync(context));
+        assertEquals("못 보내면 남는다", 1, store.attends().size());
+        tap("d", false);
+        assertTrue("취소해도 출석은 남는다", mood(9).attended);
+        long before = posts();
+        down = false;
+        SyncJob.sync(context);
+        assertEquals(before + 1, posts());
+        assertEquals(0, store.attends().size());
+        SyncJob.sync(context);
+        assertEquals("한 번만 보낸다", before + 1, posts());
+
+        checkinStatus = 409;
+        tap("d", true);
+        SyncJob.sync(context);
+        assertEquals("이미 있으면 그대로 둔다", 0, store.attends().size());
+        assertEquals("todo 로 막히지 않는다", 0, store.pending().length());
+    }
+
+    @Test
+    public void readsMoreThanThousandAttendances() throws Exception {
+        many = 2345;
+        signInAndSync();
+        assertEquals(2345, store.checkins().size());
+        assertEquals(2345, mood(9).streak);
+        assertEquals(3, log.stream().filter(l -> l.startsWith("GET /rest/v1/checkins")).count());
+    }
+
+    @Test
+    public void signOutSendsPendingAndStaysSignedOut() throws Exception {
+        signInAndSync();
+        store.setDone("e", true);
+        hold = new java.util.concurrent.CountDownLatch(1);
+        Thread sync = new Thread(() -> {
+            try {
+                SyncJob.sync(context);
+            } catch (Exception ignored) {
+                // 로그아웃 뒤에는 실패해도 된다
+            }
+        });
+        sync.start();
+        assertTrue(held.await(5, java.util.concurrent.TimeUnit.SECONDS));
+        store.setDone("b", true);
+        Thread out = new Thread(() -> new Api(store).signOut());
+        out.start();
+        Thread.sleep(200);
+        assertTrue("진행 중인 동기화를 기다린다", out.isAlive());
+        hold.countDown();
+        sync.join(5_000);
+        out.join(5_000);
+        assertEquals("못 보낸 완료도 보낸다", "done", tasks.getJSONObject(2).getString("status"));
+        assertFalse(store.signedIn());
+        assertFalse(store.loaded());
+        hold = null;
+        assertThrows(Api.SignedOut.class, () -> SyncJob.sync(context));
+        assertFalse(store.loaded());
+
+        signInAndSync();
+        store.setDone("e", false);
+        down = true;
+        new Api(store).signOut();
+        assertFalse("서버가 안 되어도 로그아웃된다", store.signedIn());
+        assertEquals(0, store.pending().length());
+    }
+
+    @Test
+    public void otherAccountDoesNotInheritAttendance() throws Exception {
+        JSONObject a = new JSONObject(joinBody).put("user", new JSONObject().put("id", "A"));
+        store.startSession(a);
+        store.addAttend(today.minusDays(9));
+        store.endSession();
+        store.startSession(a);
+        assertEquals("같은 계정이면 남는다", 1, store.attends().size());
+        store.endSession();
+        store.startSession(new JSONObject(joinBody).put("user", new JSONObject().put("id", "B")));
+        assertEquals(0, store.attends().size());
     }
 
     @Test

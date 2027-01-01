@@ -15,7 +15,7 @@ export default function StreakCard({ streak: s, checkinDates, today, onOpen }: P
   /** 오늘 출석했으면 카드 전체가 주황색이 된다 */
   const lit = s.checkedToday
   /** 좁은 화면에서는 일수의 자릿수만큼 자리가 남을 때만 이번 주를 보인다 */
-  const weekFrom = s.streak < 10 ? 'max-[389px]:hidden' : s.streak < 100 ? 'max-[409px]:hidden' : 'max-[429px]:hidden'
+  const weekFrom = ['max-[389px]:hidden', 'max-[409px]:hidden', 'max-[429px]:hidden', 'max-[449px]:hidden'][String(s.streak).length - 1]
 
   return (
     <button

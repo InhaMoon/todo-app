@@ -7,3 +7,6 @@ export function saveDraft(date: string, title: string) {
   if (title) drafts.set(date, title)
   else drafts.delete(date)
 }
+
+/** 다음에 로그인한 사람에게 보이지 않게 비운다 */
+export const clearDrafts = () => drafts.clear()

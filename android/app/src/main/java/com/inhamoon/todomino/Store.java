@@ -31,6 +31,18 @@ final class Store {
                 .commit();
     }
 
+    /** 새로 로그인했다. 로그인이 끊긴 뒤 다른 계정으로 들어온 것이면 이전 계정의 내용을 지운다 */
+    void startSession(JSONObject s) throws JSONException {
+        JSONObject user = s.optJSONObject("user");
+        String id = user == null ? null : user.optString("id", null);
+        synchronized (LOCK) {
+            if (id != null && !id.equals(prefs.getString("user", null))) {
+                prefs.edit().remove("data").remove("pending").remove("attends").putString("user", id).commit();
+            }
+        }
+        saveSession(s);
+    }
+
     boolean signedIn() {
         return refreshToken() != null;
     }
@@ -107,7 +119,36 @@ final class Store {
         Set<String> out = new HashSet<>();
         JSONArray a = json("data").optJSONArray("checkins");
         for (int i = 0; a != null && i < a.length(); i++) out.add(a.optJSONObject(i).optString("date"));
+        out.addAll(attends());
         return out;
+    }
+
+    /** 이 기기에서 인정했지만 아직 서버에 보내지 못한 출석 날짜 */
+    Set<String> attends() {
+        return new HashSet<>(prefs.getStringSet("attends", Set.of()));
+    }
+
+    /** 늦게 동기화되어 날짜가 바뀌어도 누른 날의 출석으로 남도록 날짜를 적어 둔다. 완료를 취소해도 지우지 않는다 */
+    void addAttend(LocalDate date) {
+        synchronized (LOCK) {
+            if (checkins().contains(date.toString())) return;
+            Set<String> dates = attends();
+            dates.add(date.toString());
+            prefs.edit().putStringSet("attends", dates).commit();
+        }
+    }
+
+    /** 서버에 저장된 출석을 받아 둔 데이터로 옮긴다 */
+    void settleAttend(String date) throws JSONException {
+        synchronized (LOCK) {
+            JSONObject data = json("data");
+            JSONArray a = data.optJSONArray("checkins");
+            if (a == null) data.put("checkins", a = new JSONArray());
+            a.put(new JSONObject().put("date", date));
+            Set<String> dates = attends();
+            dates.remove(date);
+            prefs.edit().putString("data", data.toString()).putStringSet("attends", dates).commit();
+        }
     }
 
     /** 정리하지 않은 지난 할 일 수. 받은 뒤 날짜가 바뀌었으면 그날 끝내지 못한 것도 더한다 */

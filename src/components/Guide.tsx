@@ -817,11 +817,11 @@ const Clean = () => (
         style={{ zIndex: 2 - i }}
       >
         <b className="text-[12px]">{t}</b> <span className="text-sub">어제</span>
-        <span className="mt-1.5 grid grid-cols-2 gap-1 text-center font-semibold">
-          <span className="rounded-md bg-accent py-1 text-on-accent">오늘로 이월</span>
-          <span className="rounded-md border border-accent py-1 text-accent">완료했음</span>
-          <span className="rounded-md border border-line py-1">대기</span>
-          <span className="rounded-md border border-line py-1 text-danger">포기</span>
+        <span className="mt-1.5 grid grid-cols-4 gap-1 text-center font-semibold">
+          <span className="col-span-2 rounded-md bg-accent py-1 text-on-accent">오늘로 이월</span>
+          <span className="col-span-2 rounded-md border border-accent py-1 text-accent">완료했음</span>
+          <span className="col-span-2 rounded-md border border-line py-1">대기</span>
+          <span className="col-start-4 rounded-md border border-line py-1 text-danger">포기</span>
         </span>
       </Mv>
     ))}
@@ -1025,7 +1025,7 @@ const PAGES: { name: string; items: Item[] }[] = [
     name: '출석',
     items: [
       ['출석 조건', '지난 할 일을 정리하고, Top 3를 고르고, 하나를 완료하면 출석입니다.', Attend],
-      ['지난 할 일 정리', '며칠을 쉬었어도 밀린 날이 모두 나옵니다.', Clean],
+      ['지난 할 일 정리', '며칠을 쉬었어도 밀린 날이 모두 나옵니다. 여러 번 밀린 반복은 하나만 오늘로 옵니다. 10초 안에 되돌릴 수 있습니다.', Clean],
       ['보호권', '처음에 2개. 빠진 날에 저절로 쓰이고, 7일 이어질 때마다 1개씩 다시 찹니다(최대 2개).', Shield],
     ],
   },

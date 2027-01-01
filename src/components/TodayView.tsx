@@ -161,6 +161,13 @@ export default function TodayView({ tasks, tree, stats, today, start, actions, o
     return () => window.removeEventListener('keydown', onKey)
   }, [focus, scrollToDate])
 
+  // 날짜 줄 안에서 화살표로 넘기면 포커스도 그 날짜로 따라간다
+  useEffect(() => {
+    const at = document.activeElement
+    if (!(at instanceof HTMLElement) || !at.dataset.chip || at.dataset.chip === focus) return
+    strip.current?.querySelector<HTMLElement>(`[data-chip="${focus}"]`)?.focus({ preventScroll: true })
+  }, [focus])
+
   const focusRef = useRef(focus)
   useEffect(() => {
     focusRef.current = focus
@@ -207,7 +214,7 @@ export default function TodayView({ tasks, tree, stats, today, start, actions, o
         >
           <IconChevronLeft />
         </button>
-        <div ref={strip} className="no-scrollbar @container relative flex min-w-0 flex-1 overflow-x-auto">
+        <div ref={strip} role="group" aria-label="날짜" className="no-scrollbar @container relative flex min-w-0 flex-1 overflow-x-auto">
           {days.map((d) => {
             const s = stat(d)
             const isFocus = d === focus
@@ -219,12 +226,13 @@ export default function TodayView({ tasks, tree, stats, today, start, actions, o
                 data-chip={d}
                 onClick={() => scrollToDate(d, true)}
                 {...chipDrop(d)}
-                aria-current={d === today ? 'date' : undefined}
+                aria-current={isFocus ? 'date' : undefined}
+                tabIndex={isFocus ? 0 : -1}
                 aria-label={`${monthDay(d)}(${weekdayKo(d)})${close ? ` ${relativeShort(d, today)}` : ''}`}
                 className={`flex shrink-0 flex-col items-center justify-end rounded-lg py-1 text-center transition-colors ${
                   close ? 'w-[15.6cqw] min-w-8' : 'w-[13.3cqw] min-w-6'
                 } ${overChip === d ? 'outline-2 -outline-offset-2 outline-accent' : ''} ${
-                  isFocus ? 'bg-accent text-on-accent' : d === today ? 'bg-accent/10 text-accent' : 'hover:bg-card'
+                  isFocus ? 'bg-accent text-on-accent' : d === today ? 'bg-accent/10 text-accent-hover' : 'hover:bg-card'
                 }`}
               >
                 <span

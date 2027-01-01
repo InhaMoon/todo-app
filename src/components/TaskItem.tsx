@@ -66,14 +66,14 @@ function TaskItem({ row, today, actions, onOpen, star, big }: Props) {
           <span className="min-w-0 flex-1 basis-28">
             <span
               className={`block break-words leading-snug ${big ? 'text-lg font-bold' : 'text-[15px]'} ${
-                isDone ? 'text-ink/65 line-through' : row.blocked ? 'text-sub' : ''
+                isDone ? 'text-ink/70 line-through' : row.blocked ? 'text-sub' : ''
               }`}
             >
               {task.title}
               {task.repeat_id && <IconRepeat className="ml-1.5 inline h-3.5 w-3.5 align-[-2px] text-sub" />}
             </span>
             {row.away && (
-              <span className="mt-1 inline-block rounded-full bg-accent/10 px-2 py-0.5 text-[11px] font-semibold text-accent">
+              <span className="mt-1 inline-block rounded-full bg-accent/10 px-2 py-0.5 text-[11px] font-semibold text-accent-hover">
                 하위 {row.away}
               </span>
             )}

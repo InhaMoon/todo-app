@@ -188,7 +188,7 @@ function SheetBody({ task, tasks, repeats, tree, stats, today, actions, onOpen, 
               className="flex items-center gap-2 px-1.5 text-xs text-sub"
             >
               {ancestors.length > 0 && <span className="text-sub/50">└</span>}
-              <span className="rounded-full bg-accent/10 px-2 py-1 font-semibold text-accent">
+              <span className="rounded-full bg-accent/10 px-2 py-1 font-semibold text-accent-hover">
                 {task.scale === 'day'
                   ? '할 일'
                   : task.scale === 'life'
@@ -393,7 +393,7 @@ function SheetBody({ task, tasks, repeats, tree, stats, today, actions, onOpen, 
                   <IconStar className="h-5 w-5" hollow={!starred} />
                 </FootBtn>
               )}
-              {task.status !== 'done' && (
+              {task.status !== 'done' && !(task.scale === 'day' && day && day < today) && (
                 <FootBtn
                   name="하위"
                   label="하위 계획 추가"

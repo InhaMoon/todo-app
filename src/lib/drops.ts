@@ -18,6 +18,8 @@ export interface RecentDrops {
   /** 방금 포기해서 아직 자리에 남아 있는 항목 (포기 직전 상태) */
   items: ReadonlyMap<string, Task>
   undo: (id: string) => void
+  /** 고른 것만 한꺼번에 되돌린다 */
+  undoAll: (ids: string[]) => void
   moves: ReadonlyMap<string, RecentMove>
   undoMove: (id: string) => void
 }
@@ -25,6 +27,7 @@ export interface RecentDrops {
 export const RecentDropsContext = createContext<RecentDrops>({
   items: new Map(),
   undo: () => {},
+  undoAll: () => {},
   moves: new Map(),
   undoMove: () => {},
 })

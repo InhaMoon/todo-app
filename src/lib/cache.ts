@@ -5,6 +5,16 @@ export interface Snapshot {
   checkins: string[]
   dayStartHour: number
   repeats?: Repeat[]
+  sync?: Sync | null
+}
+
+/** 여기까지 받았다는 표시. 다음에는 그 뒤에 바뀐 것만 받는다 */
+export interface Sync {
+  userId: string
+  /** 받은 것 중 가장 늦은 서버 시각 */
+  since: string
+  /** 마지막으로 전체를 받은 시각 */
+  fullAt: number
 }
 
 const PREFIX = 'cache:'

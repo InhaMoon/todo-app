@@ -342,3 +342,9 @@ export function celebrate(card: Card) {
   queue = [...queue.filter((c) => c.kind !== card.kind), card].sort((a, b) => a.kind.localeCompare(b.kind))
   if (!shown) wait()
 }
+
+/** 저장이 거절돼 출석이 취소되면 카드도 거둔다 */
+export function dismissAttend() {
+  queue = queue.filter((c) => c.kind !== 'attend')
+  if (shown?.kind === 'attend') nextCard()
+}

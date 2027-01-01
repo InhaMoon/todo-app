@@ -164,6 +164,17 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onGuide 
     if (full) setUnfolded(true)
   }
 
+  /** 오늘 칸에도 있는 반복은 옮기지 않고 건너뛴다 */
+  function carryOver() {
+    const here = new Set([...tree.byId.values()].flatMap((t) => (t.scheduled_date === today && t.repeat_id) || []))
+    const skip = (t: Task) => !!t.repeat_id && here.has(t.repeat_id)
+    for (const t of todo) if (skip(t)) actions.dropTask(t)
+    actions.moveMany(
+      todo.filter((t) => !skip(t)),
+      today,
+    )
+  }
+
   const ghostRow = (row: Row, g: Ghost) => (
     <RowShell key={row.id} row={row} data-row-id={row.id} className="bg-danger/10!">
       <UndoMove task={row.task} to={g.to} today={today} />
@@ -182,9 +193,9 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onGuide 
       <header className="mb-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <span className="text-2xl font-bold leading-none tracking-tight">
+            <h2 className="text-2xl font-bold leading-none tracking-tight">
               {d.getMonth() + 1}월 {d.getDate()}일
-            </span>
+            </h2>
             <span
               className={`text-sm font-medium ${
                 d.getDay() === 0 ? 'text-danger' : d.getDay() === 6 ? 'text-sat' : 'text-sub'
@@ -195,7 +206,7 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onGuide 
           </div>
           <span
             className={`shrink-0 rounded-full px-3 py-1.5 text-sm font-bold ${
-              isToday ? 'bg-accent/10 text-accent' : 'border border-line bg-card text-ink'
+              isToday ? 'bg-accent/10 text-accent-hover' : 'border border-line bg-card text-ink'
             }`}
           >
             {relativeShort(date, today)}
@@ -207,18 +218,21 @@ function DayColumn({ date, today, tasks, ghosts, tree, actions, onOpen, onGuide 
         <p className="mt-1 text-xs text-sub">{total === 0 ? '비어 있음' : `${done.length}/${total} 완료`}</p>
       </header>
 
-      <form onSubmit={submit} className="mb-2">
-        <input
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder="+ 할 일 추가"
-          className="w-full rounded-lg border border-dashed border-line bg-transparent px-3 py-2.5 text-sm outline-none transition-colors focus:border-accent focus:bg-card"
-        />
-      </form>
+      {!isPast && (
+        <form onSubmit={submit} className="mb-2">
+          <input
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="+ 할 일 추가"
+            aria-label={`${monthDay(date)} 할 일 추가`}
+            className="w-full rounded-lg border border-dashed border-line bg-transparent px-3 py-2.5 text-sm outline-none transition-colors placeholder:text-sub focus:border-accent focus:bg-card"
+          />
+        </form>
+      )}
 
       {isPast && todo.length > 0 && (
         <button
-          onClick={() => actions.moveMany(todo, today)}
+          onClick={carryOver}
           className="mb-2 flex items-center justify-center gap-1.5 rounded-lg bg-accent px-3 py-2.5 text-sm font-semibold text-on-accent transition-colors hover:bg-accent-hover active:scale-[0.99]"
         >
           남은 {todo.length}개 오늘로 이월 <IconArrowRight className="h-4 w-4" />

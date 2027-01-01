@@ -48,3 +48,11 @@ export function savedUser(): { id: string; email?: string } | null {
     return null
   }
 }
+
+/** 로그아웃. 서버에 닿지 못해도 이 기기에서는 로그아웃한다 */
+export async function signOut() {
+  const { error } = await supabase.auth.signOut()
+  if (!error) return
+  localStorage.removeItem(STORAGE_KEY)
+  location.reload()
+}

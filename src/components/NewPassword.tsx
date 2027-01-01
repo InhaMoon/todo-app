@@ -19,7 +19,8 @@ export default function NewPassword({ email, onDone }: { email: string; onDone: 
     else onDone()
   }
 
-  const input = 'w-full rounded bg-paper px-3 py-2 outline-none focus:ring-2 focus:ring-accent/40'
+  const input = 
+    'w-full rounded border border-line bg-paper px-3 py-2 outline-none focus:border-accent focus:ring-2 focus:ring-accent/40'
   return (
     <main className="flex min-h-screen items-center justify-center bg-paper p-4 text-ink">
       <form onSubmit={submit} className="w-full max-w-sm space-y-4 rounded-xl border border-line bg-card p-6">
@@ -39,6 +40,7 @@ export default function NewPassword({ email, onDone }: { email: string; onDone: 
           autoFocus
           autoComplete="new-password"
           placeholder="새 비밀번호 (6자 이상)"
+          aria-label="새 비밀번호"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           className={input}
@@ -49,6 +51,7 @@ export default function NewPassword({ email, onDone }: { email: string; onDone: 
           minLength={6}
           autoComplete="new-password"
           placeholder="한 번 더"
+          aria-label="새 비밀번호 한 번 더"
           value={again}
           onChange={(e) => setAgain(e.target.value)}
           className={input}

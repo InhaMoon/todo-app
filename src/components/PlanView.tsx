@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { Actions } from '../hooks/useAppData'
 import { addDays, monthDay, monthStart, parseDate, weekRelative, weekStart, weekdayKo, yearStart } from '../lib/dates'
 import { chainTasks, linkChanges, releaseLinks } from '../lib/chain'
@@ -62,12 +62,18 @@ function QuickAdd({
   )
 }
 
+const wide = matchMedia('(min-width: 768px)')
+const watchWide = (fn: () => void) => {
+  wide.addEventListener('change', fn)
+  return () => wide.removeEventListener('change', fn)
+}
+
 function PageButton({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
   return (
     <button
       onClick={onClick}
       aria-label={label}
-      className="flex h-9 w-7 shrink-0 items-center justify-center rounded-lg text-sub hover:bg-card hover:text-ink md:w-9"
+      className="relative flex h-9 w-7 shrink-0 items-center justify-center rounded-lg text-sub before:absolute before:-inset-x-1.5 before:-inset-y-0.5 before:content-[''] hover:bg-card hover:text-ink md:w-9"
     >
       {children}
     </button>
@@ -85,6 +91,7 @@ export default function PlanView({ tasks, tree, stats, today, actions, onOpen, o
   const [pointed, setPointed] = useState<string | null>(null)
   /** 목표가 없지만 적으려고 연 주 */
   const [writing, setWriting] = useState<string | null>(null)
+  const big = useSyncExternalStore(watchWide, () => wide.matches)
   const board = useRef<HTMLDivElement>(null)
 
   const year = yearStart(month)
@@ -305,14 +312,18 @@ export default function PlanView({ tasks, tree, stats, today, actions, onOpen, o
   const dayCell = (d: string) => {
     const s = byDate.get(d)
     const all = s && s.done === s.total
+    // 좁은 화면에서는 한 주가 통째로 단추 하나라서 날짜는 그 안의 칸이다
+    const Cell = big ? 'button' : 'span'
     return (
-      <button
+      <Cell
         key={d}
         data-day={d}
-        onClick={() => onDay(d)}
+        onClick={big ? () => onDay(d) : undefined}
         title={`${monthDay(d)}(${weekdayKo(d)})${s ? ` 할 일 ${s.done}/${s.total}` : ''}`}
         {...target(d, (me) => {
           if (me.scale === 'life') return null
+          // 지난 날짜에는 새 할 일을 만들지 않는다
+          if (me.scale !== 'day' && d < today) return null
           if (me.scale !== 'day')
             return () =>
               actions.addNode({ title: me.title, scale: 'day', key: d, parent_id: me.id, sort_order: endSort() })
@@ -336,9 +347,11 @@ export default function PlanView({ tasks, tree, stats, today, actions, onOpen, o
             />
           )}
         </span>
-      </button>
+      </Cell>
     )
   }
+
+  const weekDays = (w: string) => Array.from({ length: 7 }, (_, k) => dayCell(addDays(w, k)))
 
   return (
     <section
@@ -419,7 +432,7 @@ export default function PlanView({ tasks, tree, stats, today, actions, onOpen, o
                   {...target(`chip${key}`, (me) =>
                     me.scale === 'month' && taskPeriod(me) !== key ? () => toPeriod(me, key) : null,
                   )}
-                  className={`flex h-8 flex-col items-center justify-center rounded-lg text-xs ${
+                  className={`relative flex h-8 flex-col items-center justify-center rounded-lg text-xs before:absolute before:inset-x-0 before:-inset-y-1 before:content-[''] ${
                     key === month
                       ? 'bg-accent font-bold text-on-accent'
                       : `hover:bg-paper ${key === thisMonth ? 'font-bold text-accent' : 'text-sub'}`
@@ -484,12 +497,25 @@ export default function PlanView({ tasks, tree, stats, today, actions, onOpen, o
                 w === thisWeek ? 'bg-today outline-1 -outline-offset-1 outline-accent/40' : ''
               } ${lit(`${w}week`)}`}
             >
-              {Array.from({ length: 7 }, (_, k) => dayCell(addDays(w, k)))}
+              {big ? (
+                weekDays(w)
+              ) : (
+                <button
+                  onClick={(e) => {
+                    const day = (e.target as HTMLElement).closest<HTMLElement>('[data-day]')?.dataset.day
+                    onDay(day ?? (w === thisWeek ? today : w))
+                  }}
+                  aria-label={`${monthDay(w)} ~ ${monthDay(addDays(w, 6))} 일일계획 보기`}
+                  className="col-span-7 grid grid-cols-7 rounded-lg active:bg-accent/15"
+                >
+                  {weekDays(w)}
+                </button>
+              )}
               <button
                 onClick={() => setWriting(w)}
                 title={`${i + 1}주차 목표 추가`}
                 aria-label={`${i + 1}주차 목표 추가`}
-                className="flex h-7 items-center justify-center rounded-lg text-sub/70 hover:bg-accent/10 hover:text-accent md:h-8"
+                className="relative flex h-7 items-center justify-center rounded-lg text-sub before:absolute before:inset-y-0 before:-right-5 before:left-0 before:content-[''] md:before:content-none hover:bg-accent/10 hover:text-accent md:h-8"
               >
                 <IconPlus className="h-3.5 w-3.5 md:h-4 md:w-4" />
               </button>

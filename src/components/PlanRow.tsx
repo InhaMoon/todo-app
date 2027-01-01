@@ -109,7 +109,7 @@ function PlanRow({ node, ctx, before, blocked }: { node: Task; ctx: PlanCtx; bef
             <span className="flex flex-wrap items-baseline gap-x-2">
               <span
                 className={`min-w-0 break-words ${isDay ? 'text-[13px] md:text-sm' : 'text-sm font-medium leading-snug md:text-base'} ${
-                  done ? 'text-ink/65 line-through' : blocked ? 'text-sub' : ''
+                  done ? 'text-ink/70 line-through' : blocked ? 'text-sub' : ''
                 }`}
               >
                 {node.title}

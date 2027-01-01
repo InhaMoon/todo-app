@@ -2,7 +2,7 @@ import { daysBetween, monthDay, relativeShort } from '../lib/dates'
 import { UNDO_MS, useRecentDrops } from '../lib/drops'
 import type { Task } from '../lib/types'
 
-function UndoRow({
+export function UndoRow({
   title,
   note,
   strike,

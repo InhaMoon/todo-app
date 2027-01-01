@@ -25,6 +25,8 @@ final class Api {
 
     static String base = BuildConfig.SUPABASE_URL;
 
+    private static final int PAGE = 1000;
+
     private final Store store;
 
     Api(Store store) {
@@ -33,7 +35,7 @@ final class Api {
 
     void signIn(String email, String password) throws IOException, JSONException {
         JSONObject body = new JSONObject().put("email", email).put("password", password);
-        store.saveSession(new JSONObject(call("POST", "/auth/v1/token?grant_type=password", null, body)));
+        store.startSession(new JSONObject(call("POST", "/auth/v1/token?grant_type=password", null, body)));
     }
 
     /** 가입하고 바로 로그인한다. 메일 확인이 켜져 있어 아직 로그인되지 않았으면 false */
@@ -41,23 +43,50 @@ final class Api {
         JSONObject body = new JSONObject().put("email", email).put("password", password);
         JSONObject session = new JSONObject(call("POST", "/auth/v1/signup", null, body));
         if (!session.has("access_token")) return false;
-        store.saveSession(session);
+        store.startSession(session);
         return true;
     }
 
+    /** 진행 중인 동기화가 끝난 뒤에 지운다. 그러지 않으면 늦게 온 응답이 이전 계정을 되살린다 */
     void signOut() {
-        try {
-            String push = store.pushSaved();
-            if (push != null) rpc("unregister_push", new JSONObject().put("p_token", push));
-            call("POST", "/auth/v1/logout?scope=local", token(), new JSONObject());
-        } catch (IOException | JSONException ignored) {
-            // 서버에 닿지 않아도 이 기기에서는 로그아웃한다
+        synchronized (SyncJob.LOCK) {
+            try {
+                try {
+                    SyncJob.send(store, this);
+                } catch (HttpError ignored) {
+                    // 서버가 거절한 변경은 포기하고 로그아웃을 이어 간다
+                }
+                String push = store.pushSaved();
+                if (push != null) rpc("unregister_push", new JSONObject().put("p_token", push));
+                call("POST", "/auth/v1/logout?scope=local", token(), new JSONObject());
+            } catch (IOException | JSONException ignored) {
+                // 서버에 닿지 않아도 이 기기에서는 로그아웃한다
+            }
+            store.clear();
         }
-        store.clear();
     }
 
     JSONArray get(String path) throws IOException, JSONException {
         return new JSONArray(call("GET", "/rest/v1/" + path, token(), null));
+    }
+
+    /** 서버는 한 번에 1,000줄까지만 돌려주므로 끝까지 나눠 받는다 */
+    JSONArray getAll(String path) throws IOException, JSONException {
+        JSONArray out = new JSONArray();
+        for (;;) {
+            JSONArray page = get(path + "&limit=" + PAGE + "&offset=" + out.length());
+            for (int i = 0; i < page.length(); i++) out.put(page.get(i));
+            if (page.length() < PAGE) return out;
+        }
+    }
+
+    /** 출석을 적는다. 이미 적혀 있으면 그대로 둔다 */
+    void checkIn(String date) throws IOException, JSONException {
+        try {
+            call("POST", "/rest/v1/checkins", token(), new JSONObject().put("date", date).put("kind", "done"));
+        } catch (HttpError e) {
+            if (e.status != 409) throw e;
+        }
     }
 
     void patch(String path, JSONObject body) throws IOException, JSONException {

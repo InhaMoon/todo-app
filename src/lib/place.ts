@@ -59,6 +59,8 @@ export function locateDrop({ drag, col, date, tree, box, x, y }: Args): DropPlan
     }
     add(drag.id)
   }
+  /** 다른 날에 있는 하위도 포함한다. 그 아래로는 들어갈 수 없다 */
+  const under = descendants(tree, drag.id)
   const all = col.blocks.flatMap((k) => k.rows)
   const toY = (v: number) => Math.max(0, v - b.top + box.scrollTop)
   const linked = same && free && chainRun(col, drag.id).length > 1
@@ -120,7 +122,7 @@ export function locateDrop({ drag, col, date, tree, box, x, y }: Args): DropPlan
     // 이미 이어져 있는 앞 계획의 오른쪽 칸 = 연속 해제
     if (linked && hit.id === task.after_id && x >= r.left + r.width / 2) return pull(r, hit, 'release')
     const f = (y - r.top) / r.height
-    if (f > EDGE && f < 1 - EDGE && !descendants(tree, drag.id).has(hit.id)) {
+    if (f > EDGE && f < 1 - EDGE && !under.has(hit.id)) {
       const pos = { y: toY(r.top), h: r.height, left: hit.depth * INDENT }
       if (x < r.left + r.width / 2)
         return { ...base, ...pos, mode: 'nest', parent: hit.id, prev: null, next: null, order: [] }
@@ -169,14 +171,22 @@ export function locateDrop({ drag, col, date, tree, box, x, y }: Args): DropPlan
     }
   }
 
-  const line = (pid: string | null, ref: string | null, after: boolean, edge: number): DropPlan => ({
-    ...base,
-    ...at(pid, ref, after),
-    mode: 'line',
-    parent: pid ?? (home ? null : undefined),
-    y: toY(edge),
-    left: depthOf(pid) * INDENT,
-  })
+  const line = (pid: string | null, ref: string | null, after: boolean, edge: number): DropPlan => {
+    // 자기 하위의 아래라면 그 하위의 바로 뒤로 나온다
+    while (pid && under.has(pid)) {
+      ref = pid
+      after = true
+      pid = col.parent.get(pid) ?? null
+    }
+    return {
+      ...base,
+      ...at(pid, ref, after),
+      mode: 'line',
+      parent: pid ?? (home ? null : undefined),
+      y: toY(edge),
+      left: depthOf(pid) * INDENT,
+    }
+  }
 
   const live = rows.filter((r) => col.rank.get(rootOf(col, r.id)) === 0)
   if (live.length === 0) return line(null, null, false, b.top)
@@ -248,11 +258,14 @@ export function applyDrop(p: DropPlan, tree: Tree, actions: Actions) {
   const sort = sorts.get(p.id) ?? endSort()
   if (moved) actions.moveTask(task, p.date, undefined, sort)
 
+  // 자기 하위와는 연속으로 잇지 않는다
+  const under = descendants(tree, p.id)
+  const split = [p.prev, p.next].some((id) => id && under.has(id))
   const links = linkChanges([...tree.byId.values()], {
     id: p.id,
     mode: p.mode,
-    prev: p.prev,
-    next: p.next,
+    prev: split ? null : p.prev,
+    next: split ? null : p.next,
     release: p.release,
   })
   const patch: Partial<Pick<Task, 'sort_order' | 'parent_id' | 'after_id'>> = {}
@@ -265,6 +278,7 @@ export function applyDrop(p: DropPlan, tree: Tree, actions: Actions) {
     const up = prev ? (tree.byId.get(prev)?.parent_id ?? null) : null
     if (prev && up !== task.parent_id) patch.parent_id = up
   }
+  if (patch.parent_id && (patch.parent_id === p.id || under.has(patch.parent_id))) delete patch.parent_id
   if (Object.keys(patch).length) actions.patchTask(p.id, patch)
   for (const [id, after] of links) if (id !== p.id) actions.patchTask(id, { after_id: after })
 }

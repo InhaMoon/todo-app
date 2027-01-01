@@ -14,6 +14,7 @@
     <string name="joined">가입했습니다. ToDomino를 처음 열 때 같은 계정으로 한 번 더 로그인하세요.</string>
     <string name="add_widget">홈 화면에 위젯 추가</string>
     <string name="open_app">ToDomino 열기</string>
+    <string name="again">다시 열기</string>
     <string name="notify">출석 알림 설정</string>
     <string name="logout">로그아웃</string>
     <string name="refresh">새로고침</string>

@@ -7,29 +7,38 @@
     <title>ToDomino</title>
     <script>
       // 배포 직후 잠깐 옛 파일 주소를 받아 화면이 비면, 새 파일이 준비될 때까지 다시 연다
+      var tries = Number(sessionStorage.getItem('reload') || 0)
+      function again(wait) {
+        if (tries >= 6) return
+        setTimeout(function () {
+          if ('started' in document.documentElement.dataset) return
+          sessionStorage.setItem('reload', tries + 1)
+          location.reload()
+        }, wait)
+      }
       addEventListener(
         'error',
         function (e) {
           var url = e.target && (e.target.src || e.target.href)
-          if (!url || url.indexOf(location.origin + '/assets/') !== 0) return
-          var n = Number(sessionStorage.getItem('reload') || 0)
-          if (n >= 6) return
-          sessionStorage.setItem('reload', n + 1)
-          setTimeout(function () {
-            location.reload()
-          }, 1000 + n * 1500)
+          if (url && url.indexOf(location.origin + '/assets/') === 0) again(1000 + tries * 1500)
         },
         true,
       )
+      // 파일을 받다가 연결이 멎어도 빈 화면으로 남지 않게 한다
+      again(12000 + tries * 6000)
     </script>
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
     <link
       rel="stylesheet"
+      media="print"
+      onload="this.media = 'all'"
       href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css"
     />
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <p style="margin: 45vh 0 0; text-align: center; font: 800 28px sans-serif; color: #2563eb">ToDomino</p>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

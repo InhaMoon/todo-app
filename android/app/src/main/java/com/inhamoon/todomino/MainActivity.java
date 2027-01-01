@@ -8,6 +8,8 @@ import android.content.ComponentName;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.Settings;
 import android.view.View;
 import android.view.WindowInsets;
@@ -28,9 +30,17 @@ public class MainActivity extends Activity {
     private static final String JOINING = "joining";
     private static final int PASSWORD_MIN = 6;
     private static final int ASK = 1;
+    /** 브라우저 연결을 기다리는 시간과, 띄운 뒤 웹이 보이기를 기다리는 시간 */
+    static final long CONNECT_MS = 4_000;
+    static final long LAUNCH_MS = 8_000;
     private static final Uri SITE = Uri.parse(BuildConfig.SITE);
 
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable stuck = this::onStuck;
     private CustomTabsServiceConnection connection;
+    private CustomTabsSession session;
+    private boolean visible;
+    private int tries;
     /** 웹을 이미 띄웠는지. 돌아왔을 때 이 화면을 닫기 위해 기억한다 */
     private boolean launched;
     /** 로그인 대신 가입하는 중인지 */
@@ -41,7 +51,13 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         launched = state != null && state.getBoolean(LAUNCHED);
         joining = state != null && state.getBoolean(JOINING);
-        if (launched) return;
+        if (launched) {
+            // 웹을 띄운 뒤 이 화면이 다시 만들어졌다. 웹을 닫고 돌아온 것이면 함께 닫고, 앱이 꺼졌던 것이면 웹을 다시 연다
+            TodayWidget.refresh(this);
+            if (getLastNonConfigurationInstance() != null) finish();
+            else openSite();
+            return;
+        }
         boolean setup = SETUP.equals(getIntent().getAction());
         Remind.prepare(this);
         Remind.schedule(this);
@@ -161,34 +177,84 @@ public class MainActivity extends Activity {
         if (!asked) showState("홈 화면을 길게 눌러 위젯 목록에서 ToDomino를 추가하세요.");
     }
 
+    /** 웹을 연다. 브라우저가 답하지 않으면 한 번 더 시도하고, 그래도 안 되면 일반 브라우저로 연다 */
     private void openSite() {
+        tries = 0;
+        showWaiting();
+        connect();
+    }
+
+    private void showWaiting() {
+        setContentView(R.layout.waiting);
+        findViewById(R.id.again).setOnClickListener(v -> openSite());
+    }
+
+    private void connect() {
+        disconnect();
+        launched = false;
+        session = null;
         String browser = CustomTabsClient.getPackageName(this, null);
         connection = new CustomTabsServiceConnection() {
             @Override
             public void onCustomTabsServiceConnected(ComponentName name, CustomTabsClient client) {
+                if (connection != this || launched) return;
                 client.warmup(0);
-                CustomTabsSession session = client.newSession(new CustomTabsCallback() {
+                session = client.newSession(new CustomTabsCallback() {
                     @Override
                     public void onNavigationEvent(int event, Bundle extras) {
                         // 웹 화면을 벗어나면 그동안 바꾼 내용을 위젯에 반영한다
                         if (event == TAB_HIDDEN) TodayWidget.refresh(MainActivity.this);
                     }
                 });
-                if (launched) return;
                 if (session == null) openInBrowser();
-                else {
-                    launched = true;
-                    new TrustedWebActivityIntentBuilder(SITE).build(session).launchTrustedWebActivity(MainActivity.this);
-                }
+                else launch();
             }
 
             @Override
             public void onServiceDisconnected(ComponentName name) {}
         };
         if (browser == null || !CustomTabsClient.bindCustomTabsService(this, browser, connection)) openInBrowser();
+        else watch();
+    }
+
+    /** 화면이 보일 때만 띄운다. 가려진 동안 띄우면 안드로이드가 막아 빈 화면이 남는다 */
+    private void launch() {
+        if (!visible || launched || session == null) return;
+        try {
+            new TrustedWebActivityIntentBuilder(SITE).build(session).launchTrustedWebActivity(this);
+            launched = true;
+            watch();
+        } catch (ActivityNotFoundException | SecurityException e) {
+            openInBrowser();
+        }
+    }
+
+    private void watch() {
+        handler.removeCallbacks(stuck);
+        if (visible) handler.postDelayed(stuck, launched ? LAUNCH_MS : CONNECT_MS);
+    }
+
+    /** 기다려도 이 화면이 그대로 보이면 웹이 뜨지 않은 것이다 */
+    private void onStuck() {
+        if (!visible || connection == null) return;
+        if (launched) findViewById(R.id.again).setVisibility(View.VISIBLE);
+        else if (tries++ == 0) connect();
+        else openInBrowser();
+    }
+
+    private void disconnect() {
+        handler.removeCallbacks(stuck);
+        if (connection == null) return;
+        try {
+            unbindService(connection);
+        } catch (IllegalArgumentException ignored) {
+            // 연결되지 않은 상태
+        }
+        connection = null;
     }
 
     private void openInBrowser() {
+        disconnect();
         try {
             startActivity(new Intent(Intent.ACTION_VIEW, SITE));
             finish();
@@ -199,11 +265,33 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onStart() {
+        super.onStart();
+        visible = true;
+        if (connection == null || launched) return;
+        if (session != null) launch();
+        else watch();
+    }
+
+    @Override
+    protected void onStop() {
+        visible = false;
+        handler.removeCallbacks(stuck);
+        super.onStop();
+    }
+
+    @Override
     protected void onRestart() {
         super.onRestart();
         if (!launched) return;
         TodayWidget.refresh(this);
         finish();
+    }
+
+    /** 화면 회전이나 어두운 모드 전환으로 다시 만들어지는 것을 앱이 꺼졌다 켜진 것과 구별한다 */
+    @Override
+    public Object onRetainNonConfigurationInstance() {
+        return Boolean.TRUE;
     }
 
     @Override
@@ -215,13 +303,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        if (connection != null) {
-            try {
-                unbindService(connection);
-            } catch (IllegalArgumentException ignored) {
-                // 연결되지 않은 상태
-            }
-        }
+        disconnect();
         super.onDestroy();
     }
 }
